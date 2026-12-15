@@ -4,7 +4,7 @@ import { toast } from '@/shared/toast'
 import { api, hasServer } from '../api/client'
 import { disconnect, syncOn } from '../api/sync'
 import { Auth, PROV } from '../auth/auth'
-import { ArmButton, BizGrid, PageTitle, Toggle } from '../components/bits'
+import { ArmButton, BizGrid, Toggle } from '../components/bits'
 import Icon from '../components/Icon'
 import { TPL } from '../data/templates'
 import { autoGoal } from '../lib/calc'
@@ -16,14 +16,16 @@ import { store, useStore } from '../state/store'
 import { useUi } from '../state/ui'
 import type { BizKey, Settings as SettingsT } from '../types'
 
+/** 설정 (시안 설정 E): 브라운 머리(계정·내 가게) → 영업 → 계산 기준 → 알림 → 업종 템플릿 → 데이터 */
 export default function Settings() {
   const S = useStore()
   const { openAuth, go } = useUi()
   const s = S.settings,
     u = S.user
   const [notifyMsg, setNotifyMsg] = useState('')
-  const [installMsg, setInstallMsg] = useState('iPhone은 Safari 공유 버튼 → ‘홈 화면에 추가’')
+  const [installMsg, setInstallMsg] = useState('아이폰은 Safari 공유 → 홈 화면에 추가')
   const [tplArm, setTplArm] = useState<BizKey | null>(null)
+  const [tplOpen, setTplOpen] = useState(false)
 
   const set = <K extends keyof SettingsT>(k: K, v: SettingsT[K]) =>
     store.update((x) => {
@@ -43,112 +45,191 @@ export default function Settings() {
     toast(`${TPL[k].label} 템플릿을 불러왔어요. 가격을 내 가게 기준으로 고쳐 주세요.`)
   }
 
+  const logout = async () => {
+    await Auth.signOut()
+    // 서버에 저장된 계정이면 기기에서는 지워요 (다른 사람이 이 기기를 써도 안 보이게)
+    const wasSynced = syncOn()
+    disconnect()
+    if (wasSynced) store.replace(blank())
+    else
+      store.update((x) => {
+        x.user = null
+      })
+    go(wasSynced ? '/auth' : '/')
+    toast('로그아웃했어요.')
+  }
+
   return (
     <>
-      <PageTitle>설정</PageTitle>
-      <div className="hstack">
-        <section className="hcard" aria-label="계정과 가게">
-          {u ? (
-            <div className="acct">
-              <span className="av">{(u.name || '사')[0]}</span>
-              <div className="grow">
-                <div className="t">
-                  {u.name}
-                  <span className={`ptag ${u.provider}`}>{PROV[u.provider] || ''}</span>
-                </div>
-                <div className="s">{u.email}</div>
+      <section className="rd-set-hd" aria-label="계정과 가게">
+        <h1 className="rd-h1">설정</h1>
+        {u ? (
+          <div className="rd-me">
+            <img src="/img/mascot-happy.webp" width="52" height="52" alt="" />
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div className="nm">{u.name || '사장'} 사장님</div>
+              <div className="em">
+                <span className={`rd-prov ${u.provider}`}>{PROV[u.provider] || ''}</span>
+                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{u.email}</span>
               </div>
-              <ArmButton
-                className="link logout"
-                armed="한 번 더 누르면 로그아웃"
-                onConfirm={async () => {
-                  await Auth.signOut()
-                  // 서버에 저장된 계정이면 기기에서는 지워요 (다른 사람이 이 기기를 써도 안 보이게)
-                  const wasSynced = syncOn()
-                  disconnect()
-                  if (wasSynced) store.replace(blank())
-                  else
-                    store.update((x) => {
-                      x.user = null
-                    })
-                  go(wasSynced ? '/auth' : '/')
-                  toast('로그아웃했어요.')
-                }}
-              >
-                로그아웃
-              </ArmButton>
             </div>
-          ) : (
-            <button className="acct" onClick={() => openAuth()} style={{ width: '100%', textAlign: 'left' }}>
-              <span className="av" style={{ background: 'var(--hwp-color-border-disabled)' }}>
-                ?
-              </span>
-              <div className="grow">
-                <div className="t">로그인하고 기록 저장하기</div>
-                <div className="s">카카오 · 구글 · 이메일</div>
+            <ArmButton className="ghost" armed="한 번 더" onConfirm={logout}>
+              로그아웃
+            </ArmButton>
+          </div>
+        ) : (
+          <button className="rd-me" onClick={() => openAuth()}>
+            <img src="/img/mascot.webp" width="52" height="52" alt="" />
+            <div style={{ flex: 1 }}>
+              <div className="nm">로그인하고 기록 저장하기</div>
+              <div className="em">카카오 · 구글 · 이메일</div>
+            </div>
+            <Icon name="r" width={20} height={20} style={{ color: '#cdbfb7' }} />
+          </button>
+        )}
+        <div className="rd-store">
+          <small>내 가게</small>
+          <div className="rd-store-card">
+            <img src={`/img/biz/${S.tpl}.webp`} width="44" height="44" alt="" />
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div className="k">지금 보는 가게</div>
+              <input
+                aria-label="가게 이름"
+                name="set-store"
+                autoComplete="off"
+                value={s.store}
+                placeholder="가게 이름"
+                onChange={(e) => set('store', e.target.value)}
+              />
+              <div className="s">
+                {TPL[S.tpl]?.label ?? '기타'} · 메뉴 {S.menus.length}
               </div>
-              <span style={{ color: 'var(--hwp-color-text-muted)' }}>
-                <Icon name="r" width={20} height={20} />
-              </span>
-            </button>
-          )}
-          <label className="field">
-            <span>가게 이름</span>
+            </div>
+            <Icon name="text" width={18} height={18} style={{ color: '#cdbfb7', flex: 'none' }} />
+          </div>
+        </div>
+      </section>
+
+      <div className="rd-stack" style={{ marginTop: 16 }}>
+        <section className="rd-grp">
+          <h2>영업</h2>
+          <div className="rd-srow">
+            <span>문 여는 시간</span>
             <input
-              autoComplete="off"
-              name="set-store"
-              className="inp"
-              value={s.store}
-              onChange={(e) => set('store', e.target.value)}
+              className="num"
+              type="time"
+              name="set-open"
+              value={s.open || '11:00'}
+              onChange={(e) => set('open', e.target.value)}
+              aria-label="영업 시작 시각"
             />
-          </label>
+          </div>
+          <div className="rd-srow">
+            <span>문 닫는 시간</span>
+            <input
+              className="num"
+              type="time"
+              name="set-close"
+              value={s.close}
+              onChange={(e) => set('close', e.target.value)}
+              aria-label="영업 종료 시각"
+            />
+          </div>
+          <div className="rd-srow" style={{ borderBottom: 0, minHeight: 44 }}>
+            <span>
+              정기 휴무
+              <small>임시 휴무는 장부 달력에서 날짜를 눌러 표시해요</small>
+            </span>
+          </div>
+          <div className="rd-wds">
+            {[1, 2, 3, 4, 5, 6, 0].map((w) => (
+              <button
+                key={w}
+                aria-pressed={s.offDays.includes(w)}
+                onClick={() =>
+                  store.update((x) => {
+                    const arr = x.settings.offDays,
+                      i = arr.indexOf(w)
+                    if (i >= 0) arr.splice(i, 1)
+                    else arr.push(w)
+                    arr.sort()
+                  })
+                }
+              >
+                {WD[w]}
+              </button>
+            ))}
+          </div>
         </section>
 
-        <section className="hcard">
-          <div className="hc-h">
-            <h2>하루 목표 매출</h2>
-          </div>
-          <label className="field">
-            <span>목표 금액 (원)</span>
+        <section className="rd-grp">
+          <h2>계산 기준</h2>
+          <div className="rd-srow">
+            <span>
+              하루 목표 매출
+              <small>비우면 4주 평균 {won(autoGoal(S))}</small>
+            </span>
             <input
-              autoComplete="off"
-              name="set-goal"
-              id="set-goal"
-              className="inp num"
+              className="num"
               type="number"
               min="0"
               step="10000"
               inputMode="numeric"
+              name="set-goal"
+              autoComplete="off"
+              aria-label="하루 목표 매출 (원)"
               value={+(s.goal ?? 0) > 0 ? s.goal : ''}
-              placeholder={`비우면 자동: ${won(autoGoal(S))}…`}
+              placeholder="자동"
               onChange={(e) => set('goal', e.target.value)}
             />
-          </label>
-          <p className="hint">
-            장부 달력의 목표 달성 표시와 ‘연속 목표 달성’ 알림이 이 금액 기준이에요. 비워 두면 최근 4주 평균 매출로
-            정해요.
-          </p>
-        </section>
-
-        <section className="hcard">
-          <div className="hc-h">
-            <h2>판매 채널 · 홀/포장</h2>
+            <span className="unit">원</span>
+          </div>
+          <div className="rd-srow">
+            <span>
+              테이블 수<small>회전율·테이블당 고정비 계산에 써요</small>
+            </span>
+            <input
+              className="num"
+              type="number"
+              min="0"
+              step="1"
+              inputMode="numeric"
+              name="set-tables"
+              autoComplete="off"
+              aria-label="테이블 수"
+              style={{ width: 72 }}
+              value={S.settings.tables || ''}
+              placeholder="0"
+              onChange={(e) =>
+                store.update((x) => {
+                  x.settings.tables = Math.max(0, Math.floor(+e.target.value || 0)) || ''
+                })
+              }
+            />
+            <span className="unit">개</span>
+          </div>
+          <div className="rd-srow" style={{ borderBottom: 0, minHeight: 44 }}>
+            <span>
+              판매 채널
+              <small>카드 수수료율과 포장 용기 값을 내 가게 기준으로 바꿔 주세요</small>
+            </span>
             <button
-              className="more"
+              className="rd-aside"
+              style={{ color: 'var(--rd-coral-t)', fontWeight: 700 }}
               onClick={() =>
                 store.update((x) => {
                   x.channels.push({ id: uid(), name: '새 채널', fee: 0, fixed: 0 })
                 })
               }
             >
-              채널 추가 <Icon name="chev" />
+              + 추가
             </button>
           </div>
-          <div className="chrow label" style={{ marginTop: 10 }}>
+          <div className="rd-chan h">
             <span>채널</span>
             <span>수수료 %</span>
             <span>개당 비용</span>
-            <span style={{ width: 36 }} />
+            <span />
           </div>
           {S.channels.map((c, i) => {
             const setCh = (k: 'name' | 'fee' | 'fixed', v: string) =>
@@ -158,11 +239,10 @@ export default function Settings() {
                 else ch[k] = Math.max(0, +v || 0)
               })
             return (
-              <div className="chrow" key={c.id}>
+              <div className="rd-chan" key={c.id}>
                 <input
                   autoComplete="off"
                   name={`ch-n-${c.id}`}
-                  className="inp"
                   value={c.name}
                   onChange={(e) => setCh('name', e.target.value)}
                   aria-label="채널 이름"
@@ -170,7 +250,7 @@ export default function Settings() {
                 <input
                   autoComplete="off"
                   name={`ch-f-${c.id}`}
-                  className="inp num"
+                  className="num"
                   type="number"
                   step="0.1"
                   min="0"
@@ -181,7 +261,7 @@ export default function Settings() {
                 <input
                   autoComplete="off"
                   name={`ch-x-${c.id}`}
-                  className="inp num"
+                  className="num"
                   type="number"
                   step="10"
                   min="0"
@@ -190,7 +270,6 @@ export default function Settings() {
                   aria-label="개당 추가비용(원)"
                 />
                 <button
-                  className="x"
                   aria-label="채널 삭제"
                   disabled={S.channels.length < 2}
                   onClick={() =>
@@ -199,27 +278,21 @@ export default function Settings() {
                     })
                   }
                 >
-                  <Icon name="x" width={20} height={20} />
+                  <Icon name="x" width={18} height={18} />
                 </button>
               </div>
             )
           })}
-          <p className="hint">기본값은 예시예요. 카드 수수료율과 포장용기 값을 내 가게 기준으로 바꿔 주세요.</p>
+          <div style={{ height: 8 }} />
         </section>
 
-        <section className="hcard">
-          <div className="hc-h">
-            <h2>정리 알림</h2>
-          </div>
-          <div className="row between" style={{ marginTop: 10 }}>
-            <div>
-              <div style={{ color: 'var(--hwp-color-foreground)', fontWeight: 500 }}>
-                영업 종료 시각에 판매 입력 알림
-              </div>
-              <div className="hint" style={{ margin: 0 }}>
-                앱이 열려 있거나 설치돼 있을 때 알려드려요.
-              </div>
-            </div>
+        <section className="rd-grp">
+          <h2>알림</h2>
+          <div className="rd-srow">
+            <span>
+              마감 정리 알림
+              <small>{notifyMsg || `영업 종료 ${s.close}에 판매 입력을 알려 드려요`}</small>
+            </span>
             <Toggle
               on={s.notify}
               label="정리 알림"
@@ -229,156 +302,83 @@ export default function Settings() {
                 if (!on) return setNotifyMsg('')
                 const p = await askNotify()
                 setNotifyMsg(
-                  p === 'granted'
-                    ? `매일 ${s.close}에 알려드려요.`
-                    : '휴대폰 알림이 꺼져 있어 앱 안에서만 알려드려요. 홈 화면에 설치하면 휴대폰 알림을 켤 수 있어요.',
+                  p === 'granted' ? `매일 ${s.close}에 알려드려요.` : '휴대폰 알림이 꺼져 있어 앱 안에서만 알려드려요.',
                 )
               }}
             />
           </div>
-          <div className="grid2">
-            <label className="field">
-              <span>영업 시작 시각</span>
-              <input
-                autoComplete="off"
-                name="set-open"
-                className="inp num"
-                type="time"
-                value={s.open || '11:00'}
-                onChange={(e) => set('open', e.target.value)}
-              />
-            </label>
-            <label className="field">
-              <span>영업 종료 시각</span>
-              <input
-                autoComplete="off"
-                name="set-close"
-                className="inp num"
-                type="time"
-                value={s.close}
-                onChange={(e) => set('close', e.target.value)}
-              />
-            </label>
-          </div>
-          <p className="hint">{notifyMsg}</p>
         </section>
 
-        <section className="hcard">
-          <div className="hc-h">
-            <h2>휴무일</h2>
-          </div>
-          <div className="field" style={{ marginTop: 0 }}>
-            <span>매주 쉬는 요일</span>
-            <div className="row fx-chips off-wd">
-              {[1, 2, 3, 4, 5, 6, 0].map((w) => (
-                <button
-                  key={w}
-                  className="chip"
-                  aria-pressed={s.offDays.includes(w)}
-                  onClick={() =>
-                    store.update((x) => {
-                      const arr = x.settings.offDays,
-                        i = arr.indexOf(w)
-                      if (i >= 0) arr.splice(i, 1)
-                      else arr.push(w)
-                      arr.sort()
-                    })
+        <section className="rd-grp">
+          <h2>데이터</h2>
+          <button className="rd-srow act" onClick={() => setTplOpen(!tplOpen)} aria-expanded={tplOpen}>
+            <span>
+              업종 템플릿 다시 불러오기
+              <small>지금 메뉴·식자재·판매 기록이 모두 바뀌어요</small>
+            </span>
+            <Icon name="chev" style={{ transform: tplOpen ? 'rotate(90deg)' : undefined }} />
+          </button>
+          {tplOpen && (
+            <div style={{ padding: '8px 0 12px' }}>
+              <BizGrid cur={tplArm || S.tpl} onPick={pickTpl} compact />
+              {tplArm && (
+                <p className="rd-foot" style={{ fontSize: 13 }}>
+                  <b>{TPL[tplArm].label}</b>(으)로 바꾸면 지금 기록이 사라져요.{' '}
+                  <button style={{ color: 'var(--rd-coral-t)', fontWeight: 700 }} onClick={() => pickTpl(tplArm)}>
+                    바꾸기
+                  </button>
+                </p>
+              )}
+            </div>
+          )}
+          <button className="rd-srow act" onClick={async () => setInstallMsg(await install())}>
+            <span>
+              홈 화면에 설치
+              <small>{installMsg}</small>
+            </span>
+            <Icon name="chev" />
+          </button>
+          <ArmButton
+            className="rd-srow act danger"
+            armed="한 번 더 누르면 비워요"
+            onConfirm={() => {
+              store.update((x) => {
+                x.sales = {}
+                x.adj = {}
+              })
+              toast('판매 기록을 비웠어요.')
+            }}
+          >
+            <span>판매 기록 비우기</span>
+          </ArmButton>
+          {u && (
+            <ArmButton
+              className="rd-srow act mute"
+              armed="한 번 더 누르면 모든 기록이 삭제돼요"
+              onConfirm={async () => {
+                if (hasServer && syncOn())
+                  try {
+                    await api('/me', { method: 'DELETE' })
+                  } catch {
+                    return toast('서버에서 기록을 지우지 못했어요. 잠시 후 다시 시도해 주세요.')
                   }
-                >
-                  {WD[w]}
-                </button>
-              ))}
-            </div>
-          </div>
-          <p className="hint">
-            임시 휴무는 장부 달력에서 날짜를 눌러 표시해요. 휴무일은 마감 알림을 보내지 않고, 평균과 이번 달 예상 매출
-            계산에서 빠져요.
-          </p>
-        </section>
-
-        <section className="hcard">
-          <div className="hc-h">
-            <h2>업종 템플릿으로 시작</h2>
-          </div>
-          <p className="hint">식자재와 메뉴 샘플을 불러와요. 지금 데이터는 모두 바뀌어요.</p>
-          <div style={{ marginTop: 12 }}>
-            <BizGrid cur={tplArm || S.tpl} onPick={pickTpl} compact />
-          </div>
-          {tplArm && (
-            <div className="banner">
-              <div>
-                <b>{TPL[tplArm].label} 템플릿</b>으로 바꾸면 지금 메뉴·식자재·판매 기록이 사라져요.{' '}
-                <button className="link" onClick={() => pickTpl(tplArm)}>
-                  바꾸기
-                </button>
-              </div>
-            </div>
+                await Auth.signOut()
+                track('withdraw')
+                disconnect()
+                store.replace(blank())
+                go('/auth')
+                toast('탈퇴했어요. 그동안 이용해 주셔서 고마워요.')
+              }}
+            >
+              <span>회원 탈퇴</span>
+            </ArmButton>
           )}
         </section>
 
-        <section className="hcard">
-          <div className="hc-h">
-            <h2>앱</h2>
-          </div>
-          <div className="setlist">
-            <button className="setrow" onClick={async () => setInstallMsg(await install())}>
-              <span className="sr-i">
-                <Icon name="plus" />
-              </span>
-              <span className="sr-m">
-                <b>홈 화면에 설치</b>
-                <small>{installMsg}</small>
-              </span>
-              <Icon name="chev" />
-            </button>
-            <ArmButton
-              className="setrow danger"
-              icon="x"
-              armed="한 번 더 누르면 비워요"
-              sub="입력한 판매 기록이 모두 지워져요"
-              onConfirm={() => {
-                store.update((x) => {
-                  x.sales = {}
-                  x.adj = {}
-                })
-                toast('판매 기록을 비웠어요.')
-              }}
-            >
-              판매 기록 비우기
-            </ArmButton>
-          </div>
-        </section>
-        {u && (
-          <section className="hcard">
-            <div className="hc-h">
-              <h2>계정</h2>
-            </div>
-            <div className="setlist">
-              <ArmButton
-                className="setrow danger"
-                icon="x"
-                armed="한 번 더 누르면 모든 기록이 삭제돼요"
-                sub="이 계정에 저장된 메뉴·식자재·판매 기록이 모두 삭제돼요"
-                onConfirm={async () => {
-                  if (hasServer && syncOn())
-                    try {
-                      await api('/me', { method: 'DELETE' })
-                    } catch {
-                      return toast('서버에서 기록을 지우지 못했어요. 잠시 후 다시 시도해 주세요.')
-                    }
-                  await Auth.signOut()
-                  track('withdraw')
-                  disconnect()
-                  store.replace(blank())
-                  go('/auth')
-                  toast('탈퇴했어요. 그동안 이용해 주셔서 고마워요.')
-                }}
-              >
-                회원 탈퇴
-              </ArmButton>
-            </div>
-          </section>
-        )}
+        <div className="rd-ver">
+          <img src="/img/mascot.webp" width="44" height="56" alt="" />
+          <span translate="no">domain</span>
+        </div>
       </div>
     </>
   )

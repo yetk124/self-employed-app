@@ -184,6 +184,17 @@ const I: Record<string, Def> = {
     ),
   },
   chevThin: { sw: 2, d: <path d="M9 6l6 6-6 6" /> },
+  search: {
+    sw: 1.8,
+    cap: true,
+    d: (
+      <>
+        <circle cx="11" cy="11" r="6.5" />
+        <path d="M20 20l-4.2-4.2" />
+      </>
+    ),
+  },
+  down: { sw: 2, cap: true, join: true, d: <path d="M6 9l6 6 6-6" /> },
 }
 
 export type IconName = keyof typeof I
@@ -210,7 +221,17 @@ export default function Icon({ name, ...rest }: { name: IconName } & SVGProps<SV
 /** 증감 화살표 (▲▼ 대신) */
 export function Arrow({ up }: { up: boolean }) {
   return (
-    <svg className="arw" aria-hidden="true" focusable="false" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+    <svg
+      className="arw"
+      aria-hidden="true"
+      focusable="false"
+      viewBox="0 0 12 12"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
       <path d={up ? 'M6 9.5v-7M3 5.5l3-3 3 3' : 'M6 2.5v7M3 6.5l3 3 3-3'} />
     </svg>
   )

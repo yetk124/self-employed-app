@@ -1,111 +1,170 @@
+import { useState } from 'react'
 import Icon from '../../components/Icon'
-import { todayKey } from '../../lib/date'
-import { won } from '../../lib/format'
-import { store, useStore } from '../../state/store'
+import { bepInfo, isOpenDay, isOffDay } from '../../lib/calc'
+import { dimOf, ds, now } from '../../lib/date'
+import { manN, won } from '../../lib/format'
+import { useStore } from '../../state/store'
 import { useUi } from '../../state/ui'
-import type { FixedCost } from '../../types'
 
-/** 고정비: 가게 규모(테이블 수) + 달별 고정비 목록 */
+/** 금액 순서대로: 가장 큰 항목만 진한 코랄, 나머지는 옅게 */
+const SHADE = ['#ec5a5f', '#f6b8b5', '#fbdad8', '#fde9e7', '#fef3f2']
+
+/** 고정비 (시안 고정비 D): 이번 달 합계·하루 환산 → 항목 비율 → 목록 → 손익분기점 → 지난 달 */
 export default function FixedTab() {
   const S = useStore()
-  const { gate } = useUi()
-  const mo = todayKey().slice(0, 7),
-    list = S.fixed.slice().sort((a, b) => (a.date < b.date ? 1 : -1))
-  const groups: Record<string, FixedCost[]> = {}
-  list.forEach((f) => (groups[f.date.slice(0, 7)] ??= []).push(f))
-  const curTot = (groups[mo] ?? []).reduce((a, f) => a + (+f.amount || 0), 0),
-    tables = +(S.settings.tables ?? 0) || 0
-  const per = tables ? Math.round(curTot / tables) : 0
+  const { gate, go } = useUi()
+  const t = now()
+  const [ym, setYm] = useState({ y: t.getFullYear(), m: t.getMonth() })
+  const { y, m } = ym,
+    isCur = y === t.getFullYear() && m === t.getMonth()
+  const pre = ds(y, m, 1).slice(0, 7)
+  const list = S.fixed.filter((f) => f.date.startsWith(pre)).sort((a, b) => (+b.amount || 0) - (+a.amount || 0))
+  const tot = list.reduce((a, f) => a + (+f.amount || 0), 0)
+  // 이번 달 영업일 (휴무일 빼고)
+  let openDays = 0
+  for (let d = 1; d <= dimOf(y, m); d++) {
+    const k = ds(y, m, d)
+    if (isCur && d <= t.getDate() ? isOpenDay(S, k) : !isOffDay(S, k)) openDays++
+  }
+  const perDay = openDays ? tot / openDays : 0
+  const bep = bepInfo(S)
+  const mon = (dd: number) => {
+    const d = new Date(y, m + dd, 1)
+    setYm({ y: d.getFullYear(), m: d.getMonth() })
+  }
+
   return (
     <>
-      <p className="desc">
-        월세·관리비처럼 매달 나가는 돈이에요.
-        <br />
-        장부의 지출과 홈의 이번 달 이익에 반영돼요.
-      </p>
-      <section className="hcard fx-size" aria-labelledby="h-size">
-        <div className="fx-row">
-          <div>
-            <h2 id="h-size" className="fx-k">
-              가게 규모
-            </h2>
-            <span className="fx-s">테이블 수를 넣으면 테이블당 고정비를 계산해요</span>
-          </div>
-          <label className="fx-in">
-            <input
-              autoComplete="off"
-              name="set-tables"
-              className="inp num"
-              type="number"
-              min="0"
-              step="1"
-              inputMode="numeric"
-              value={S.settings.tables || ''}
-              placeholder="0"
-              aria-label="테이블 수"
-              onChange={(e) =>
-                store.update((s) => {
-                  s.settings.tables = Math.max(0, Math.floor(+e.target.value || 0)) || ''
-                })
-              }
-            />
-            <span>개</span>
-          </label>
-        </div>
-        <div className="fx-per">
-          <span>테이블 1개당 이번 달 고정비</span>
-          <b className="num">{tables ? won(per) : '–'}</b>
-        </div>
-      </section>
-      {list.length ? (
-        <>
-          {Object.keys(groups)
-            .sort()
-            .reverse()
-            .map((k) => {
-              const g = groups[k],
-                tot = g.reduce((a, f) => a + (+f.amount || 0), 0)
-              return (
-                <section key={k} className="fx-grp">
-                  <div className="fx-gh">
-                    <span>
-                      {+k.slice(5)}월{k === mo ? ' (이번 달)' : ''}
-                    </span>
-                    <b className="num">{won(tot)}</b>
-                  </div>
-                  <div className="hcard fx-list">
-                    {g.map((f) => (
-                      <button key={f.id} className="tx" onClick={() => gate({ kind: 'fixed', id: f.id })}>
-                        <span className="tx-i tx-fix">
-                          <Icon name="bill" />
-                        </span>
-                        <span className="tx-m">
-                          <span className="tx-t">{f.name}</span>
-                          <span className="tx-s num">
-                            {+f.date.slice(5, 7)}. {+f.date.slice(8)}. 냄
-                          </span>
-                        </span>
-                        <span className="tx-a num">{won(+f.amount)}</span>
-                      </button>
-                    ))}
-                  </div>
-                </section>
-              )
-            })}
-          <button className="btn block fx-add" onClick={() => gate({ kind: 'fixed' })}>
-            <Icon name="plus" width={18} height={18} style={{ verticalAlign: -3, marginRight: 4 }} />
-            고정비 추가
+      <section className="rd-card" aria-label={`${m + 1}월 고정비`}>
+        <div className="rd-mnav" style={{ justifyContent: 'space-between' }}>
+          <button onClick={() => mon(-1)} aria-label="이전 달">
+            <Icon name="l" />
           </button>
-        </>
+          <span className="num">
+            {y}년 {m + 1}월
+          </span>
+          <button onClick={() => mon(1)} aria-label="다음 달" disabled={isCur}>
+            <Icon name="r" />
+          </button>
+        </div>
+        <div style={{ textAlign: 'center', marginTop: 10 }}>
+          <div className="rd-sub">{isCur ? '이번 달' : `${m + 1}월`} 고정비</div>
+          <div className="rd-big num" style={{ fontSize: 34, marginTop: 2 }}>
+            {won(tot)}
+          </div>
+          {tot > 0 && (
+            <div className="rd-sub" style={{ color: 'var(--rd-ink2)', marginTop: 4 }}>
+              영업일 기준 하루 약 <b className="num">{won(Math.round(perDay / 100) * 100)}</b>
+            </div>
+          )}
+        </div>
+        {tot > 0 && (
+          <>
+            <div className="rd-fbar" aria-hidden="true">
+              {list.map((f, i) => (
+                <i
+                  key={f.id}
+                  style={{
+                    width: `${(((+f.amount || 0) / tot) * 100).toFixed(1)}%`,
+                    background: SHADE[Math.min(i, SHADE.length - 1)],
+                  }}
+                />
+              ))}
+            </div>
+            <div
+              style={{
+                display: 'flex',
+                flexWrap: 'wrap',
+                gap: '6px 14px',
+                justifyContent: 'center',
+                fontSize: 12,
+                color: 'var(--rd-mut)',
+                marginTop: 10,
+              }}
+            >
+              {list.slice(0, 5).map((f, i) => (
+                <span key={f.id} style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+                  <i
+                    className="rd-sw"
+                    style={{ width: 10, height: 10, background: SHADE[Math.min(i, SHADE.length - 1)] }}
+                  />
+                  {f.name}
+                </span>
+              ))}
+            </div>
+          </>
+        )}
+      </section>
+
+      {list.length ? (
+        <section className="rd-card tight">
+          <div className="rd-list">
+            {list.map((f) => (
+              <button key={f.id} className="rd-row" onClick={() => gate({ kind: 'fixed', id: f.id })}>
+                <span className="rd-ico coral">
+                  <Icon name="bill" />
+                </span>
+                <span className="grow">
+                  <span className="t" style={{ fontFamily: 'var(--display)', fontSize: 18 }}>
+                    {f.name}
+                  </span>
+                  <span className="s num">
+                    {+f.date.slice(5, 7)}월 {+f.date.slice(8)}일 냄
+                  </span>
+                </span>
+                <span style={{ textAlign: 'right' }}>
+                  <b
+                    className="num"
+                    style={{
+                      display: 'block',
+                      fontFamily: 'var(--display)',
+                      fontWeight: 400,
+                      fontSize: 18,
+                      color: 'var(--rd-ink)',
+                    }}
+                  >
+                    {won(+f.amount)}
+                  </b>
+                  <span className="rd-aside num">{tot ? Math.round(((+f.amount || 0) / tot) * 100) : 0}%</span>
+                </span>
+              </button>
+            ))}
+          </div>
+        </section>
       ) : (
-        <div className="note">
-          <p className="note-t">아직 등록한 고정비가 없어요</p>
-          <p className="note-b">월세, 관리비, 전기세처럼 매달 나가는 돈을 넣어 보세요.</p>
-          <button className="note-a" onClick={() => gate({ kind: 'fixed' })}>
+        <div className="rd-card">
+          <p className="rd-empty" style={{ padding: '4px 0 12px' }}>
+            {m + 1}월에 등록한 고정비가 없어요.
+            <br />
+            월세, 관리비, 전기세처럼 매달 나가는 돈을 넣어 보세요.
+          </p>
+          <button className="rd-cta" style={{ height: 50, fontSize: 17 }} onClick={() => gate({ kind: 'fixed' })}>
+            <Icon name="plus" />
             고정비 추가
           </button>
         </div>
       )}
+
+      {isCur && bep.month && (
+        <button className="rd-tip" style={{ width: '100%', textAlign: 'left' }} onClick={() => go('/metrics#mx-bep')}>
+          <img src="/img/mascot-happy.webp" width="46" height="58" alt="" style={{ width: 46 }} />
+          <span style={{ flex: 1 }}>
+            <span style={{ display: 'block', fontSize: 13, color: 'var(--rd-ink2)' }}>
+              이 고정비로 계산한 손익분기점
+            </span>
+            <span
+              className="num"
+              style={{ display: 'block', fontFamily: 'var(--display)', fontSize: 20, color: 'var(--rd-ink)' }}
+            >
+              한 달 매출 {manN(bep.month)}만원
+            </span>
+          </span>
+          <Icon name="chev" width={20} height={20} style={{ color: 'var(--rd-faint)' }} />
+        </button>
+      )}
+      <p className="rd-foot" style={{ margin: '0 6px' }}>
+        낸 날짜 기준으로 장부에 들어가요. 매달 반복되는 돈만 넣어 주세요. 테이블 수는 설정에서 바꿔요.
+      </p>
     </>
   )
 }
