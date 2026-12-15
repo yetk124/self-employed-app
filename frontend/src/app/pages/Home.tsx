@@ -48,8 +48,9 @@ export default function Home() {
       if (r) setFab(!(r.bottom > 8 && r.top < innerHeight - 96))
     }
     on()
-    addEventListener('scroll', on, { passive: true })
-    return () => removeEventListener('scroll', on)
+    // PC에서는 휴대폰 화면(.app) 안에서 스크롤돼서 capture 로 같이 들어요
+    addEventListener('scroll', on, { passive: true, capture: true })
+    return () => removeEventListener('scroll', on, { capture: true })
   }, [])
 
   const off = !st.cnt && isOffDay(S, today)

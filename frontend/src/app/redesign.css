@@ -733,6 +733,9 @@ body {
   color: var(--rd-faint);
 }
 .rd-day {
+  width: 100%;
+  padding: 0;
+  justify-content: flex-start;
   height: 64px;
   display: flex;
   flex-direction: column;
@@ -741,6 +744,8 @@ body {
   min-width: 0;
 }
 .rd-day .n {
+  margin: 0 auto;
+  flex: none;
   width: 28px;
   height: 28px;
   display: grid;
@@ -761,8 +766,10 @@ body {
   color: #fff;
   font-weight: 700;
 }
-.rd-day.sel:not(.is-today) .n {
-  box-shadow: inset 0 0 0 2px var(--rd-ink);
+.rd-day.is-sel:not(.is-today) .n {
+  background: var(--rd-tan2);
+  color: var(--rd-ink);
+  font-weight: 700;
 }
 .rd-day .in,
 .rd-day .out {
@@ -891,7 +898,7 @@ body {
 .rd-cbar::after {
   content: '';
   position: absolute;
-  left: 40%;
+  left: var(--w, 40%);
   top: -3px;
   width: 2px;
   height: 12px;
@@ -975,6 +982,16 @@ body {
   display: grid;
   place-items: center;
   text-align: center;
+}
+.rd-donut .ring > div > span {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  line-height: 1.15;
+}
+.rd-donut .ring b.loss {
+  color: var(--rd-coral-t);
 }
 .rd-donut .ring b {
   display: block;
@@ -1221,12 +1238,14 @@ body {
   margin: -8px calc(-1 * max(16px, env(safe-area-inset-left, 0px))) 0;
   background: var(--rd-ink);
   color: #fff;
-  padding: 0 20px 22px;
+  padding: 8px max(16px, env(safe-area-inset-left, 0px)) 22px;
   border-radius: 0 0 28px 28px;
 }
 .rd-set-hd .rd-h1 {
   color: #fff;
-  line-height: 60px;
+}
+.rd-set-hd .rd-top {
+  position: static;
 }
 .rd-me {
   display: flex;
@@ -1286,8 +1305,49 @@ body {
   font-size: 15px;
   color: #cdbfb7;
 }
-.rd-store-card {
+.rd-stores {
+  display: flex;
+  gap: 8px;
   margin-top: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-bottom: 2px;
+}
+.rd-stores::-webkit-scrollbar {
+  display: none;
+}
+.rd-store-card.other {
+  flex: 0 0 auto;
+  width: 200px;
+  border-color: transparent;
+  background: rgba(255, 255, 255, 0.06);
+  color: #fff;
+}
+.rd-store-card.other .k {
+  color: #cdbfb7;
+}
+.rd-store-card .nm {
+  font-size: 16px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rd-store-add {
+  flex: 0 0 92px;
+  border: 2px dashed #6b5a52;
+  border-radius: 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #cdbfb7;
+}
+.rd-store-card {
+  flex: 1 0 210px;
   background: #4a3c37;
   border: 2px solid var(--rd-coral);
   border-radius: 20px;
@@ -1456,4 +1516,74 @@ body {
 .rd-ver img {
   width: 44px;
   height: auto;
+}
+
+/* ---------- PC: 가운데 휴대폰 크기 화면 안에서만 스크롤 ---------- */
+@media (min-width: 481px) {
+  html,
+  body {
+    height: 100%;
+    overflow: hidden;
+    background: #ece5df;
+  }
+  #root {
+    height: 100%;
+  }
+  .app {
+    height: 100dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    box-shadow:
+      0 0 0 1px rgba(58, 46, 42, 0.06),
+      0 10px 40px rgba(58, 46, 42, 0.12);
+  }
+}
+
+/* ---------- 설정: 값 + > 줄, 수정 창 ---------- */
+.rd-sval {
+  font-size: 14.5px;
+  color: var(--rd-mut);
+  white-space: nowrap;
+  max-width: 55%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rd-srow.act > span:first-child small {
+  font-weight: 400;
+}
+.rd-bigin {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-bottom: 2px solid var(--rd-ink);
+  padding: 4px 2px;
+}
+.rd-bigin input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  font-size: 30px;
+  font-weight: 700;
+  color: var(--rd-ink);
+}
+.rd-bigin span {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--rd-mut);
+}
+.rd-cta:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.sh-foot .rd-cta {
+  height: 52px;
+  font-size: 17px;
+}
+.rd-ver button {
+  color: var(--rd-mut2);
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }

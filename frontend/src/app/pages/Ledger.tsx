@@ -53,7 +53,7 @@ export default function Ledger() {
       'rd-day',
       fut && 'fut',
       key === today && 'is-today',
-      key === sel && 'sel',
+      key === sel && 'is-sel',
       off && 'offd',
       new Date(y, m, dd).getDay() === 0 && 'sun',
     ]

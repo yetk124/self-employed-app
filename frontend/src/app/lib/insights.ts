@@ -3,6 +3,7 @@ import type { AppState } from '../types'
 import { dayStats, goalOf, isOffDay, menuCost, streakOf } from './calc'
 import { dk, ds, now, todayKey, WD, weekRange } from './date'
 import { pad, won } from './format'
+import { prefs, warnRate } from './prefs'
 
 export type Act = { go: string; tab?: string } | { sales: true }
 
@@ -54,7 +55,7 @@ export function insightMenu(S: AppState) {
       ['이익 비중', tot ? `${Math.round((b.p / tot) * 100)}%` : '–'],
     ] as [string, string][],
     note:
-      r >= 0.4
+      r >= warnRate()
         ? `원가율 ${Math.round(r * 100)}%로 높은 편이에요. 가격을 점검해 보세요.`
         : '잘 나가는 메뉴예요. 재료가 떨어지지 않게 챙겨 주세요.',
     img: '/img/mascot-happy.webp',
@@ -70,18 +71,20 @@ export function alerts(S: AppState): { t: string; s: string; act: Act }[] {
     hm = pad(n.getHours()) + ':' + pad(n.getMinutes())
   if (!dayStats(S, today).cnt && !isOffDay(S, today) && hm >= (S.settings.close || '21:30'))
     out.push({ t: '영업이 끝났어요', s: '오늘 매출을 1분 만에 입력해 주세요.', act: { sales: true } })
-  S.menus.forEach((m) => {
-    const r = m.price ? menuCost(S, m) / m.price : 0
-    if (r >= 0.4)
-      out.push({
-        t: `${m.name} 원가율 ${Math.round(r * 100)}%`,
-        s: '40%를 넘었어요. 가격이나 레시피 양을 점검해 보세요.',
-        act: { go: '/manage' },
-      })
-  })
+  if (prefs.get().warnAlert)
+    S.menus.forEach((m) => {
+      const r = m.price ? menuCost(S, m) / m.price : 0
+      if (r >= warnRate())
+        out.push({
+          t: `${m.name} 원가율 ${Math.round(r * 100)}%`,
+          s: `${prefs.get().costWarn}%를 넘었어요. 가격이나 레시피 양을 점검해 보세요.`,
+          act: { go: '/manage' },
+        })
+    })
   const G = goalOf(S),
     s = streakOf(S, G)
-  if (s >= 2) out.push({ t: `${s}일 연속 목표 달성 중`, s: `하루 목표 ${won(G)}을 계속 채우고 있어요.`, act: { go: '/ledger' } })
+  if (s >= 2)
+    out.push({ t: `${s}일 연속 목표 달성 중`, s: `하루 목표 ${won(G)}을 계속 채우고 있어요.`, act: { go: '/ledger' } })
   return out
 }
 
@@ -127,7 +130,14 @@ export function txList(S: AppState, y: number, m: number): Tx[] {
     if (k < from || k > to) continue
     const st = dayStats(S, k)
     if (st.cnt)
-      out.push({ kind: 'sale', date: k, sort: k + 'T23', title: k === todayKey() ? '오늘 매출' : '하루 매출', sub: `홀·포장 ${st.cnt}개`, amt: st.rev })
+      out.push({
+        kind: 'sale',
+        date: k,
+        sort: k + 'T23',
+        title: k === todayKey() ? '오늘 매출' : '하루 매출',
+        sub: `홀·포장 ${st.cnt}개`,
+        amt: st.rev,
+      })
   }
   S.receipts.forEach((r) => {
     if (r.date >= from && r.date <= to) {
@@ -146,7 +156,15 @@ export function txList(S: AppState, y: number, m: number): Tx[] {
   })
   S.fixed.forEach((f) => {
     if (f.date >= from && f.date <= to)
-      out.push({ kind: 'fix', id: f.id, date: f.date, sort: f.date + 'T09', title: f.name, sub: '', amt: -(+f.amount || 0) })
+      out.push({
+        kind: 'fix',
+        id: f.id,
+        date: f.date,
+        sort: f.date + 'T09',
+        title: f.name,
+        sub: '',
+        amt: -(+f.amount || 0),
+      })
   })
   return out.sort((a, b) => (a.sort < b.sort ? 1 : -1))
 }

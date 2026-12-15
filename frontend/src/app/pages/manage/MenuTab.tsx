@@ -1,10 +1,11 @@
-import { useState } from 'react'
+import { useState, type CSSProperties } from 'react'
 import { toast } from '@/shared/toast'
 import Icon from '../../components/Icon'
 import { RdThumb } from '../../components/rd'
 import { dayStats, ingHist, menuCost, unitPrice } from '../../lib/calc'
 import { addD, dk, keysFrom, now } from '../../lib/date'
 import { fmtUnit, manN, won } from '../../lib/format'
+import { usePrefs } from '../../lib/prefs'
 import { useStore } from '../../state/store'
 import { useUi } from '../../state/ui'
 
@@ -15,6 +16,7 @@ export default function MenuTab() {
   const S = useStore()
   const { gate } = useUi()
   const [sort, setSort] = useState<Sort>('profit')
+  const W = usePrefs().costWarn
   const edit = (id: string) => {
     if (!S.ings.length) return toast('식자재를 먼저 등록하세요.')
     gate({ kind: 'menu', id })
@@ -35,7 +37,7 @@ export default function MenuTab() {
     return { m, c, rate: m.price ? (c / m.price) * 100 : 0, n: month[m.id]?.n ?? 0, p: month[m.id]?.p ?? 0 }
   })
   rows.sort((a, b) => (sort === 'profit' ? b.p - a.p : b.rate - a.rate))
-  const warn = rows.filter((r) => r.rate >= 40)
+  const warn = rows.filter((r) => r.rate >= W)
   const worst = warn.slice().sort((a, b) => b.rate - a.rate)[0]
   const avg = rows.length ? rows.reduce((a, r) => a + r.rate, 0) / rows.length : 0
   // 500원 올리면 원가율이 몇 %가 되는지
@@ -87,7 +89,7 @@ export default function MenuTab() {
               {worst.m.name} 원가율 {worst.rate.toFixed(1)}%
             </div>
             <p>
-              기준 40%를 넘었어요. 500원 올리면 <span className="num">{after.toFixed(1)}%</span>가 돼요.
+              기준 {W}%를 넘었어요. 500원 올리면 <span className="num">{after.toFixed(1)}%</span>가 돼요.
             </p>
             <button className="rd-darkbtn" style={{ marginTop: 10 }} onClick={() => edit(worst.m.id)}>
               가격·레시피 보기
@@ -115,7 +117,7 @@ export default function MenuTab() {
                 <span style={{ flex: 1, minWidth: 0 }}>
                   <span style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
                     <span className="nm">{m.name}</span>
-                    <span className={'rd-chip num' + (rate >= 40 ? ' warn' : '')}>원가율 {rate.toFixed(1)}%</span>
+                    <span className={'rd-chip num' + (rate >= W ? ' warn' : '')}>원가율 {rate.toFixed(1)}%</span>
                   </span>
                   <span className="s num" style={{ display: 'block' }}>
                     판매가 {won(m.price)} · 원가 {won(c)}
@@ -123,7 +125,11 @@ export default function MenuTab() {
                 </span>
               </span>
               <span className="ft">
-                <span className={'rd-cbar' + (rate >= 40 ? ' warn' : '')} aria-hidden="true">
+                <span
+                  className={'rd-cbar' + (rate >= W ? ' warn' : '')}
+                  style={{ '--w': W + '%' } as CSSProperties}
+                  aria-hidden="true"
+                >
                   <i style={{ width: Math.min(100, rate) + '%' }} />
                 </span>
                 <span className="mt num">
@@ -135,7 +141,7 @@ export default function MenuTab() {
         </div>
       </section>
       <p className="rd-foot" style={{ margin: '0 6px' }}>
-        세로 선은 원가율 40% 기준이에요. 남긴 돈은 판매가에서 원가·수수료를 뺀 금액이에요.
+        세로 선은 원가율 {W}% 기준이에요. 남긴 돈은 판매가에서 원가·수수료를 뺀 금액이에요.
       </p>
 
       {changed.length > 0 && (

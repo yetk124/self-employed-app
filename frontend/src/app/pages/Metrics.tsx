@@ -29,7 +29,7 @@ const pts = (vals: number[], w: number, h: number, mx: number) =>
 /** 지표 (시안 F3): 남은 돈 → 매출 흐름 → 매출 대비 순이익률 → 손익분기점 → 메뉴별 남긴 돈 → 내가 보는 지표 */
 export default function Metrics() {
   const S = useStore()
-  const { gate } = useUi()
+  const { gate, go } = useUi()
   const t = now(),
     td = new Date(t.getFullYear(), t.getMonth(), t.getDate())
   const [per, setPer] = useState<Per>('m')
@@ -150,7 +150,16 @@ export default function Metrics() {
 
   return (
     <>
-      <RdTop title="지표" />
+      <RdTop
+        title={
+          <span style={{ display: 'flex', alignItems: 'center', gap: 2, marginLeft: -10 }}>
+            <button className="rd-iconbtn" onClick={() => go('/')} aria-label="홈으로">
+              <Icon name="l" />
+            </button>
+            지표
+          </span>
+        }
+      />
       <div className="rd-stack">
         <div className="rd-seg" role="tablist" aria-label="기간">
           {PERS.map(([k, l]) => (
@@ -265,7 +274,9 @@ export default function Metrics() {
                   </svg>
                   <div>
                     <span>
-                      <b className="num">{cur.profit < 0 ? '적자' : Math.round(cp.profit) + '%'}</b>
+                      <b className={'num' + (cur.profit < 0 ? ' loss' : '')}>
+                        {cur.profit < 0 ? '적자' : Math.round(cp.profit) + '%'}
+                      </b>
                       <small>순이익률</small>
                     </span>
                   </div>

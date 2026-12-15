@@ -277,7 +277,8 @@ export async function connect(): Promise<'pulled' | 'imported' | 'none' | 'off'>
   try {
     const { items } = await api<{ items: { id: number }[] }>('/stores')
     if (items.length) {
-      if (sid() !== String(items[0].id)) {
+      // 전에 보던 가게가 목록에 있으면 그 가게, 아니면 첫 가게
+      if (!items.some((x) => String(x.id) === sid())) {
         base = null
         write(K.sid, String(items[0].id))
       }
@@ -630,3 +631,35 @@ store.subscribe(() => {
   clearTimeout(timer)
   timer = setTimeout(() => void flush(), 700)
 })
+
+/* ---------------- 여러 가게 ---------------- */
+
+/** 서버에 있는 내 가게 목록 */
+export async function serverStores() {
+  const { items } = await api<{ items: { id: number; name: string; biz_type: string }[] }>('/stores')
+  return items
+}
+
+/** 지금 보는 서버 가게 id */
+export const currentServerStore = () => sid()
+
+/** 다른 서버 가게로 바꾸기: 지금 가게의 남은 변경을 올리고 → 그 가게를 통째로 내려받아요 */
+export async function switchServerStore(id: string) {
+  if (base) await flush()
+  base = null
+  write(K.base, null)
+  write(K.sid, id)
+  await pull()
+}
+
+/** 새 가게를 서버에 만들기: next(템플릿으로 만든 가게)를 /import 로 올리고 그 가게로 바꿔요 */
+export async function newServerStore(next: AppState) {
+  if (base) await flush()
+  base = null
+  idmap = emptyMap()
+  write(K.base, null)
+  write(K.map, null)
+  write(K.sid, null)
+  store.replace(next)
+  await importLocal()
+}

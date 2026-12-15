@@ -102,3 +102,31 @@ export function RdAddBtn({ label, onClick }: { label: string; onClick: () => voi
     </button>
   )
 }
+
+/** 아래에서 올라오는 창 (설정 화면 안에서 열고 닫아요). 바깥을 누르면 닫혀요. */
+export function RdSheet({
+  title,
+  onClose,
+  children,
+  foot,
+}: {
+  title: string
+  onClose: () => void
+  children: ReactNode
+  foot?: ReactNode
+}) {
+  return (
+    <div className="mask" onClick={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="sheet" role="dialog" aria-modal="true" aria-label={title}>
+        <div className="sh-head">
+          <h2>{title}</h2>
+          <button className="x" onClick={onClose} aria-label="닫기">
+            <Icon name="x" width={20} height={20} />
+          </button>
+        </div>
+        <div className="sh-body">{children}</div>
+        {foot && <div className="sh-foot">{foot}</div>}
+      </div>
+    </div>
+  )
+}
