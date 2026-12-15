@@ -1524,7 +1524,7 @@ body {
   body {
     height: 100%;
     overflow: hidden;
-    background: #ece5df;
+    background: #f2f2f4 !important;
   }
   #root {
     height: 100%;
@@ -1533,10 +1533,13 @@ body {
     height: 100dvh;
     overflow-y: auto;
     overscroll-behavior: contain;
-    scrollbar-width: thin;
+    scrollbar-width: none;
     box-shadow:
       0 0 0 1px rgba(58, 46, 42, 0.06),
       0 10px 40px rgba(58, 46, 42, 0.12);
+  }
+  .app::-webkit-scrollbar {
+    display: none;
   }
 }
 
