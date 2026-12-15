@@ -24,13 +24,9 @@ export default function IngTab() {
         style={{ display: 'flex', alignItems: 'center', gap: 14, padding: 18, textAlign: 'left' }}
         onClick={openReceipt}
       >
-        <img
-          src="/img/mascot-happy.webp"
-          width="52"
-          height="66"
-          alt=""
-          style={{ width: 52, height: 'auto', flex: 'none' }}
-        />
+        <span className="rd-scan-ic" aria-hidden="true">
+          <Icon name="scan" width={28} height={28} />
+        </span>
         <span style={{ flex: 1, minWidth: 0 }}>
           <span
             style={{
@@ -41,10 +37,10 @@ export default function IngTab() {
               color: 'var(--rd-ink)',
             }}
           >
-            영수증으로 단가 바꾸기
+            영수증 찍어서 단가 바꾸기
           </span>
           <span style={{ display: 'block', fontSize: 12.5, color: 'var(--rd-mut2)', marginTop: 2 }}>
-            찍으면 식자재·양·가격을 읽어서 확인 화면을 보여드려요
+            찍으면 품목·가격을 자동으로 읽어요
           </span>
         </span>
         <Icon name="chev" width={20} height={20} style={{ color: 'var(--rd-faint)', flex: 'none' }} />

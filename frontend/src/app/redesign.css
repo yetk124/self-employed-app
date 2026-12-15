@@ -1590,3 +1590,13 @@ body {
   text-decoration: underline;
   text-underline-offset: 2px;
 }
+.rd-scan-ic {
+  flex: none;
+  width: 52px;
+  height: 52px;
+  border-radius: 16px;
+  display: grid;
+  place-items: center;
+  background: #fdebe9;
+  color: var(--rd-coral);
+}
