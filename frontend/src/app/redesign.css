@@ -1626,8 +1626,9 @@ body {
 }
 .rd-mascot {
   position: absolute;
-  right: 0;
-  top: 0;
+  right: 6px;
+  /* 인사 묶음 세로 가운데 (강아지 높이 84px) */
+  top: calc(50% - 42px);
   padding: 0;
   background: none;
   border: 0;
@@ -1649,18 +1650,22 @@ body {
 }
 .rd-spark {
   position: absolute;
-  inset: -6px -8px auto auto;
-  width: 22px;
-  height: 22px;
-  background:
-    radial-gradient(circle, #ffd56b 0 2px, transparent 3px) 0 0 / 11px 11px,
-    radial-gradient(circle, #ec5a5f 0 1.5px, transparent 2.5px) 5px 6px / 11px 11px;
+  top: 10px;
+  right: 2px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #ffc94d;
+  box-shadow:
+    -58px 4px 0 -1px #ec5a5f,
+    -4px 26px 0 -1px #ffc94d,
+    -50px 32px 0 -2px #ffc94d;
   animation: rdTwinkle 1.2s ease-in-out infinite;
 }
 .rd-bubble {
   position: absolute;
-  right: 70px;
-  top: 4px;
+  right: 76px;
+  top: calc(50% - 40px);
   max-width: 170px;
   padding: 8px 12px;
   border-radius: 14px 14px 4px 14px;
