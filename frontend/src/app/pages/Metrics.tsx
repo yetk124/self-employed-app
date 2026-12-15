@@ -237,12 +237,12 @@ export default function Metrics() {
             aria-label="이번 기간과 지난 기간 하루 매출 비교"
           >
             <path d={pts(fv, 320, 100, fmx) + ' L320,110 L0,110 Z'} fill="var(--rd-line)" />
-            <path d={pts(pv, 320, 100, fmx)} fill="none" stroke="#c9b8ae" strokeWidth="2" strokeDasharray="4 4" />
+            <path d={pts(pv, 320, 100, fmx)} fill="none" stroke="#c9b8ae" strokeWidth="1.3" strokeDasharray="4 3" />
             <path
               d={pts(fv, 320, 100, fmx)}
               fill="none"
               stroke="var(--rd-ink)"
-              strokeWidth="2.4"
+              strokeWidth="1.6"
               strokeLinejoin="round"
             />
           </svg>
@@ -387,16 +387,16 @@ export default function Metrics() {
                       />
                     </>
                   )}
-                  <path d={`M0,${by} L${W},${by}`} stroke="var(--rd-mut)" strokeWidth="1.5" strokeDasharray="5 4" />
-                  <path d={line} fill="none" stroke="var(--rd-ink)" strokeWidth="2.4" strokeLinejoin="round" />
+                  <path d={`M0,${by} L${W},${by}`} stroke="var(--rd-mut)" strokeWidth="1" strokeDasharray="4 3" />
+                  <path d={line} fill="none" stroke="var(--rd-ink)" strokeWidth="1.6" strokeLinejoin="round" />
                   {crossI >= 0 && (
                     <circle
                       cx={X(crossI)}
                       cy={Y(cum[crossI])}
-                      r="5"
+                      r="4"
                       fill="var(--rd-green)"
                       stroke="#fff"
-                      strokeWidth="2"
+                      strokeWidth="1.5"
                     />
                   )}
                 </svg>
