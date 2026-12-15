@@ -1609,3 +1609,253 @@ body {
 .rd-srow.mute > span.warn {
   color: #e0484e;
 }
+
+/* ---------- 홈: 살아있는 느낌 (인사, 강아지 한마디, 숫자 올라가기, 눌림) ---------- */
+.rd-greet {
+  display: inline-block;
+  margin-top: 8px;
+  padding: 3px 10px;
+  border-radius: 99px;
+  background: #fdebe9;
+  color: var(--rd-coral);
+  font-size: 12.5px;
+  font-weight: 700;
+}
+.rd-hello h1 {
+  margin-top: 8px;
+}
+.rd-mascot {
+  position: absolute;
+  right: 0;
+  top: 0;
+  padding: 0;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  transform-origin: 50% 90%;
+  animation: rdFloat 3.2s ease-in-out infinite;
+}
+.rd-mascot img {
+  position: static;
+  display: block;
+  width: 66px;
+  height: auto;
+}
+.rd-mascot.hop {
+  animation: rdHop 1.6s ease-in-out infinite;
+}
+.rd-mascot.poke {
+  animation: rdWiggle 0.5s ease-in-out;
+}
+.rd-spark {
+  position: absolute;
+  inset: -6px -8px auto auto;
+  width: 22px;
+  height: 22px;
+  background:
+    radial-gradient(circle, #ffd56b 0 2px, transparent 3px) 0 0 / 11px 11px,
+    radial-gradient(circle, #ec5a5f 0 1.5px, transparent 2.5px) 5px 6px / 11px 11px;
+  animation: rdTwinkle 1.2s ease-in-out infinite;
+}
+.rd-bubble {
+  position: absolute;
+  right: 70px;
+  top: 4px;
+  max-width: 170px;
+  padding: 8px 12px;
+  border-radius: 14px 14px 4px 14px;
+  background: var(--rd-ink);
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  box-shadow: 0 6px 18px rgba(58, 46, 42, 0.18);
+  animation: rdPop 0.25s ease-out both;
+  z-index: 2;
+}
+.rd-done-chip {
+  padding: 2px 9px;
+  border-radius: 99px;
+  background: #e3f3ea;
+  color: #3e8e63 !important;
+  font-size: 12px !important;
+}
+.rd-prog i {
+  transform-origin: left center;
+  animation: rdGrowX 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.rd-prog.done i {
+  background: linear-gradient(90deg, var(--rd-coral) 0%, #f58a7e 50%, var(--rd-coral) 100%);
+  background-size: 200% 100%;
+  animation:
+    rdGrowX 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) both,
+    rdShine 2.4s linear 0.9s infinite;
+}
+.rd-bars i {
+  transform-origin: bottom center;
+  animation: rdGrowY 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.rd-bars > div:nth-child(2) i {
+  animation-delay: 0.04s;
+}
+.rd-bars > div:nth-child(3) i {
+  animation-delay: 0.08s;
+}
+.rd-bars > div:nth-child(4) i {
+  animation-delay: 0.12s;
+}
+.rd-bars > div:nth-child(5) i {
+  animation-delay: 0.16s;
+}
+.rd-bars > div:nth-child(6) i {
+  animation-delay: 0.2s;
+}
+.rd-bars > div:nth-child(7) i {
+  animation-delay: 0.24s;
+}
+.rd-kv.total span small {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--rd-mut2);
+}
+.rd-kv.total.pos b {
+  color: #3e8e63;
+}
+.rd-kv.total.neg b {
+  color: #e0484e;
+}
+.rd-enter > * {
+  animation: rdUp 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+.rd-enter > :nth-child(2) {
+  animation-delay: 0.05s;
+}
+.rd-enter > :nth-child(3) {
+  animation-delay: 0.1s;
+}
+.rd-enter > :nth-child(4) {
+  animation-delay: 0.15s;
+}
+.rd-enter > :nth-child(5) {
+  animation-delay: 0.2s;
+}
+.rd-enter > :nth-child(n + 6) {
+  animation-delay: 0.25s;
+}
+button.rd-card,
+.rd-quick button,
+.rd-cta,
+.rd-note {
+  transition: transform 0.12s ease;
+}
+button.rd-card:active,
+.rd-quick button:active,
+.rd-note:active {
+  transform: scale(0.97);
+}
+.rd-cta:active {
+  transform: scale(0.98);
+}
+@keyframes rdFloat {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+@keyframes rdHop {
+  0%,
+  60%,
+  100% {
+    transform: translateY(0) rotate(0);
+  }
+  20% {
+    transform: translateY(-10px) rotate(-4deg);
+  }
+  35% {
+    transform: translateY(0) rotate(3deg);
+  }
+}
+@keyframes rdWiggle {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+  25% {
+    transform: rotate(-10deg) scale(1.05);
+  }
+  60% {
+    transform: rotate(8deg) scale(1.05);
+  }
+}
+@keyframes rdTwinkle {
+  0%,
+  100% {
+    opacity: 0.3;
+    transform: scale(0.8);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.1);
+  }
+}
+@keyframes rdPop {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.92);
+  }
+}
+@keyframes rdGrowX {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes rdGrowY {
+  from {
+    transform: scaleY(0);
+  }
+}
+@keyframes rdShine {
+  to {
+    background-position: -200% 0;
+  }
+}
+@keyframes rdUp {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rd-mascot,
+  .rd-spark,
+  .rd-bubble,
+  .rd-prog i,
+  .rd-bars i,
+  .rd-enter > * {
+    animation: none !important;
+  }
+}
+
+/* 설정 맨 아래: 강아지 위아래 여백 같게 */
+.rd-ver {
+  margin: 0;
+  /* 위: 카드 간격 12 + 36, 아래: 16 + 페이지 아래 여백 32 → 위아래 48 */
+  padding: 36px 0 16px;
+  gap: 6px;
+}
+.rd-kv b.rd-up,
+.rd-kv b.rd-down {
+  font-size: 13px;
+  margin-left: 2px;
+}
+.rd-kv b.rd-up {
+  color: #e0484e;
+}
+.rd-kv b.rd-down {
+  color: #3b6fd8;
+}

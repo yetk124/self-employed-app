@@ -8,6 +8,7 @@ import { manN, won } from '../lib/format'
 import { alerts, insightMenu, monthTip, txList } from '../lib/insights'
 import { useStore } from '../state/store'
 import { useUi } from '../state/ui'
+import { useCountUp } from '../lib/useCountUp'
 
 /** 홈 (시안 D): 오늘 매출·목표 → 입력 버튼 → 바로가기 → 이번 달 → 최근 7일 → 효자 메뉴 → 최근 거래 */
 export default function Home() {
@@ -54,9 +55,39 @@ export default function Home() {
   }, [])
 
   const off = !st.cnt && isOffDay(S, today)
+  const done = st.cnt > 0 && !left
+  const revA = useCountUp(st.rev),
+    profitA = useCountUp(cur.profit),
+    pctA = useCountUp(pct)
+  const hr = t.getHours()
+  const greet = off
+    ? '쉬는 날'
+    : hr < 11
+      ? '좋은 아침이에요'
+      : hr < 15
+        ? '점심 장사 화이팅'
+        : hr < 21
+          ? '저녁 장사 화이팅'
+          : '오늘도 수고 많았어요'
+
+  // 강아지를 누르면 한마디
+  const LINES = done
+    ? ['오늘 목표 달성! 최고예요', '이 기세로 이번 달도 가요!', '사장님 오늘 대박이에요']
+    : st.cnt
+      ? ['조금만 더 힘내요!', `목표까지 ${Math.round(100 - pct)}% 남았어요`, '오늘도 잘하고 있어요']
+      : off
+        ? ['오늘은 푹 쉬어요', '쉬는 것도 장사예요']
+        : ['오늘도 화이팅!', '영업 끝나면 저를 불러주세요', '재료 준비 잘 했나요?']
+  const [say, setSay] = useState<{ t: string; n: number } | null>(null)
+  useEffect(() => {
+    if (!say) return
+    const id = setTimeout(() => setSay(null), 2200)
+    return () => clearTimeout(id)
+  }, [say])
+  const poke = () => setSay((p) => ({ t: LINES[((p?.n ?? -1) + 1) % LINES.length], n: (p?.n ?? -1) + 1 }))
   const headline = st.cnt ? (
     <>
-      오늘 매출 <span className="num">{won(st.rev)}</span>
+      오늘 매출 <span className="num">{won(revA)}</span>
       <br />
       {left ? (
         <>
@@ -112,23 +143,41 @@ export default function Home() {
         </span>
       </header>
 
-      <div className="rd-stack">
+      <div className="rd-stack rd-enter">
         <div className="rd-hello">
           <div className="k">
             {S.settings.store || '우리 가게'} · {m + 1}월 {t.getDate()}일 {WD[t.getDay()]}요일
           </div>
+          <div className="rd-greet">{greet}</div>
           <h1>{headline}</h1>
-          <img src={st.cnt ? '/img/mascot-happy.webp' : '/img/mascot.webp'} width="66" height="84" alt="" />
+          <button
+            className={'rd-mascot' + (done ? ' hop' : '') + (say ? ' poke' : '')}
+            key={say?.n ?? 'm'}
+            onClick={poke}
+            aria-label="강아지 한마디 듣기"
+          >
+            <img src={st.cnt ? '/img/mascot-happy.webp' : '/img/mascot.webp'} width="66" height="84" alt="" />
+            {done && <span className="rd-spark" aria-hidden="true" />}
+          </button>
+          {say && (
+            <span className="rd-bubble" role="status">
+              {say.t}
+            </span>
+          )}
         </div>
 
         <section className="rd-card" aria-label="오늘 목표">
           <div className="rd-kv" style={{ fontSize: 13 }}>
             <span>하루 목표 {won(G)}</span>
-            <b className="num" style={{ fontSize: 13 }}>
-              {pct}%
-            </b>
+            {done ? (
+              <b className="rd-done-chip">목표 달성</b>
+            ) : (
+              <b className="num" style={{ fontSize: 13 }}>
+                {pctA}%
+              </b>
+            )}
           </div>
-          <div className="rd-prog" style={{ marginTop: 10 }}>
+          <div className={'rd-prog' + (done ? ' done' : '')} style={{ marginTop: 10 }}>
             <i style={{ width: pct + '%' }} />
           </div>
           <button className="rd-cta" style={{ marginTop: 18 }} ref={cta} onClick={salesToday}>
@@ -183,9 +232,11 @@ export default function Home() {
               <b className="num">{manN(cur.spend)}만원</b>
             </div>
             <div style={{ height: 1, background: 'var(--rd-line)' }} />
-            <div className="rd-kv total">
-              <span>남은 돈</span>
-              <b className="num">{manN(cur.profit)}만원</b>
+            <div className={'rd-kv total ' + (cur.profit < 0 ? 'neg' : 'pos')}>
+              <span>
+                남은 돈{cur.rev > 0 && <small>{cur.profit < 0 ? '아직 지출이 더 많아요' : '이번 달 벌어둔 돈'}</small>}
+              </span>
+              <b className="num">{manN(profitA)}만원</b>
             </div>
           </div>
           {bep.month && bep.rate != null && (
