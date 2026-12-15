@@ -9,6 +9,7 @@ import Icon from '../components/Icon'
 import { TPL } from '../data/templates'
 import { autoGoal } from '../lib/calc'
 import { WD } from '../lib/date'
+import { makeSample } from '../lib/sample'
 import { blank, seed } from '../lib/seed'
 import { uid, won } from '../lib/format'
 import { askNotify, install } from '../lib/pwa'
@@ -330,6 +331,22 @@ export default function Settings() {
                 </p>
               )}
             </div>
+          )}
+          {!syncOn() && (
+            <ArmButton
+              className="rd-srow act"
+              armed="한 번 더 누르면 지금 기록이 예시로 바뀌어요"
+              onConfirm={() => {
+                store.replace(makeSample(store.get()))
+                go('/')
+                toast('예시 데이터를 넣었어요. 판매 기록 비우기나 템플릿 다시 불러오기로 지울 수 있어요.')
+              }}
+            >
+              <span>
+                예시 데이터 넣기 (테스트용)
+                <small>한식 메뉴·두 달 판매·고정비·영수증으로 화면을 채워요</small>
+              </span>
+            </ArmButton>
           )}
           <button className="rd-srow act" onClick={async () => setInstallMsg(await install())}>
             <span>

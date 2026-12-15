@@ -251,7 +251,8 @@ export default function Home() {
               style={{
                 display: 'block',
                 fontFamily: 'var(--display)',
-                fontSize: 20,
+                fontWeight: 700,
+                fontSize: 18,
                 color: 'var(--rd-ink)',
                 marginTop: 2,
               }}

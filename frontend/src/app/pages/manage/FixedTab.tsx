@@ -105,7 +105,7 @@ export default function FixedTab() {
                   <Icon name="bill" />
                 </span>
                 <span className="grow">
-                  <span className="t" style={{ fontFamily: 'var(--display)', fontSize: 18 }}>
+                  <span className="t" style={{ fontFamily: 'var(--display)', fontWeight: 700, fontSize: 16 }}>
                     {f.name}
                   </span>
                   <span className="s num">
@@ -118,8 +118,8 @@ export default function FixedTab() {
                     style={{
                       display: 'block',
                       fontFamily: 'var(--display)',
-                      fontWeight: 400,
-                      fontSize: 18,
+                      fontWeight: 700,
+                      fontSize: 16,
                       color: 'var(--rd-ink)',
                     }}
                   >
@@ -154,7 +154,13 @@ export default function FixedTab() {
             </span>
             <span
               className="num"
-              style={{ display: 'block', fontFamily: 'var(--display)', fontSize: 20, color: 'var(--rd-ink)' }}
+              style={{
+                display: 'block',
+                fontFamily: 'var(--display)',
+                fontWeight: 700,
+                fontSize: 20,
+                color: 'var(--rd-ink)',
+              }}
             >
               한 달 매출 {manN(bep.month)}만원
             </span>

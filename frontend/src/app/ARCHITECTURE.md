@@ -68,3 +68,7 @@ src/app/
 ## 확인
 
 `npm run dev` → http://localhost:5173/app/ · `npm run typecheck` · `npm run lint` · `npm test`
+
+예시 데이터로 화면 보기: 개발 모드에서 http://localhost:5173/app/?sample (또는 설정 → 데이터 → 예시 데이터 넣기, 서버와 연결 안 된 상태에서만). `lib/sample.ts`
+
+글꼴: 앱은 Pretendard(`app/index.html` 의 CDN 링크), 색·화면 조각은 `redesign.css`(rd-)

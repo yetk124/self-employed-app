@@ -27,7 +27,12 @@
   --rd-down: #3b6fd8;
   --rd-tip: #fff4d9;
   --rd-shadow: 0 2px 0 var(--rd-edge);
-  --rd-body: 'Apple SD Gothic Neo', 'Pretendard', 'Noto Sans KR', 'Malgun Gothic', system-ui, sans-serif;
+  --rd-body:
+    'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR',
+    'Malgun Gothic', system-ui, sans-serif;
+  /* 제목·숫자도 앱 글꼴(Pretendard)로. 귀여운 Jua 는 쓰지 않아요 */
+  --display: var(--rd-body);
+  --font: var(--rd-body);
 }
 @media (prefers-color-scheme: light) {
   :root:not([data-theme='dark']) {
@@ -77,6 +82,39 @@
     --rd-tip: #2e2817;
     --font: var(--rd-body);
   }
+}
+
+/* ---------- 글꼴: app.css 의 Jua(400) 자리를 Pretendard 굵게로 ---------- */
+.h1,
+.month,
+.big,
+.kv b,
+.rv-h,
+.auth h1,
+.ob h1,
+.btn,
+.sbtn,
+.chip,
+.tab span,
+.day .n,
+.li .t,
+.r .t,
+.step output,
+.sh-head h2,
+.pill,
+.splash p,
+.tabs2 button,
+.pick4 button,
+.acct .t,
+.label,
+.fab,
+.link,
+.toast {
+  font-weight: 700 !important;
+  letter-spacing: -0.01em;
+}
+body {
+  letter-spacing: -0.01em;
 }
 
 /* ---------- 바탕 ---------- */
@@ -154,7 +192,7 @@ body {
 .rd-h1 {
   margin: 0;
   font-family: var(--display);
-  font-weight: 400;
+  font-weight: 700;
   font-size: 26px;
   color: var(--rd-ink);
   letter-spacing: 0;
@@ -177,8 +215,8 @@ body {
 .rd-h2 {
   margin: 0;
   font-family: var(--display);
-  font-weight: 400;
-  font-size: 19px;
+  font-weight: 700;
+  font-size: 18px;
   color: var(--rd-ink);
 }
 .rd-aside {
@@ -197,12 +235,14 @@ body {
 }
 .rd-big {
   font-family: var(--display);
+  font-weight: 700;
   font-size: 34px;
   line-height: 1.15;
   color: var(--rd-ink);
 }
 .rd-mid {
   font-family: var(--display);
+  font-weight: 700;
   font-size: 22px;
   color: var(--rd-ink);
 }
@@ -266,6 +306,7 @@ body {
   justify-content: center;
   gap: 8px;
   font-family: var(--display);
+  font-weight: 700;
   font-size: 19px;
   box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.12);
 }
@@ -312,7 +353,8 @@ body {
 .rd-tip .t {
   display: block;
   font-family: var(--display);
-  font-size: 17px;
+  font-weight: 700;
+  font-size: 16px;
   color: var(--rd-ink);
   margin-bottom: 2px;
 }
@@ -357,7 +399,8 @@ body {
   flex: 1;
   height: 44px;
   font-family: var(--display);
-  font-size: 17px;
+  font-weight: 700;
+  font-size: 16px;
   color: var(--rd-faint);
   border-bottom: 1px solid var(--rd-tan2);
 }
@@ -385,7 +428,7 @@ body {
 .rd-tile b {
   display: block;
   font-family: var(--display);
-  font-weight: 400;
+  font-weight: 700;
   font-size: 21px;
   color: var(--rd-ink);
   white-space: nowrap;
@@ -499,7 +542,8 @@ body {
   justify-content: center;
   gap: 6px;
   font-family: var(--display);
-  font-size: 16px;
+  font-weight: 700;
+  font-size: 15px;
   color: var(--rd-mut2);
 }
 
@@ -515,7 +559,7 @@ body {
 .rd-hello h1 {
   margin: 6px 0 0;
   font-family: var(--display);
-  font-weight: 400;
+  font-weight: 700;
   font-size: 22px;
   line-height: 1.4;
   color: var(--rd-ink);
@@ -558,7 +602,7 @@ body {
 }
 .rd-kv.total b {
   font-family: var(--display);
-  font-weight: 400;
+  font-weight: 700;
   font-size: 26px;
 }
 .rd-kv.total span {
@@ -783,7 +827,8 @@ body {
 }
 .rd-warn .t {
   font-family: var(--display);
-  font-size: 17px;
+  font-weight: 700;
+  font-size: 16px;
   color: var(--rd-ink);
 }
 .rd-warn p {
@@ -811,7 +856,8 @@ body {
 }
 .rd-menu .nm {
   font-family: var(--display);
-  font-size: 18px;
+  font-weight: 700;
+  font-size: 16.5px;
   color: var(--rd-ink);
 }
 .rd-menu .s {
@@ -933,7 +979,7 @@ body {
 .rd-donut .ring b {
   display: block;
   font-family: var(--display);
-  font-weight: 400;
+  font-weight: 700;
   font-size: 30px;
   color: var(--rd-green-t);
 }
@@ -1063,7 +1109,8 @@ body {
 }
 .rd-rank .hd span {
   font-family: var(--display);
-  font-size: 17px;
+  font-weight: 700;
+  font-size: 16px;
   color: var(--rd-ink);
 }
 .rd-rank .hd b {
@@ -1115,7 +1162,7 @@ body {
 .rd-kpi b {
   display: block;
   font-family: var(--display);
-  font-weight: 400;
+  font-weight: 700;
   font-size: 20px;
   color: var(--rd-ink);
 }
@@ -1199,6 +1246,7 @@ body {
 }
 .rd-me .nm {
   font-family: var(--display);
+  font-weight: 700;
   font-size: 19px;
 }
 .rd-me .em {
@@ -1234,6 +1282,7 @@ body {
 }
 .rd-store > small {
   font-family: var(--display);
+  font-weight: 700;
   font-size: 15px;
   color: #cdbfb7;
 }
@@ -1266,7 +1315,8 @@ body {
   background: transparent;
   color: #fff;
   font-family: var(--display);
-  font-size: 17px;
+  font-weight: 700;
+  font-size: 16px;
   padding: 0;
   outline: 0;
 }
@@ -1283,7 +1333,7 @@ body {
 .rd-grp > h2 {
   margin: 12px 0 2px;
   font-family: var(--display);
-  font-weight: 400;
+  font-weight: 700;
   font-size: 15px;
   color: var(--rd-mut2);
 }
@@ -1353,7 +1403,8 @@ body {
   background: var(--rd-soft);
   color: var(--rd-ink2);
   font-family: var(--display);
-  font-size: 15px;
+  font-weight: 700;
+  font-size: 14px;
 }
 .rd-wds button[aria-pressed='true'] {
   background: var(--rd-coral);

@@ -32,7 +32,15 @@ export default function IngTab() {
           style={{ width: 52, height: 'auto', flex: 'none' }}
         />
         <span style={{ flex: 1, minWidth: 0 }}>
-          <span style={{ display: 'block', fontFamily: 'var(--display)', fontSize: 18, color: 'var(--rd-ink)' }}>
+          <span
+            style={{
+              display: 'block',
+              fontFamily: 'var(--display)',
+              fontWeight: 700,
+              fontSize: 16,
+              color: 'var(--rd-ink)',
+            }}
+          >
             영수증으로 단가 바꾸기
           </span>
           <span style={{ display: 'block', fontSize: 12.5, color: 'var(--rd-mut2)', marginTop: 2 }}>
@@ -69,7 +77,7 @@ export default function IngTab() {
               return (
                 <button key={g.id} className="rd-row" onClick={() => gate({ kind: 'ing', id: g.id })}>
                   <span className="grow">
-                    <span className="t" style={{ fontFamily: 'var(--display)', fontSize: 18 }}>
+                    <span className="t" style={{ fontFamily: 'var(--display)', fontWeight: 700, fontSize: 16 }}>
                       {g.name}
                       {fresh && (
                         <span className="rd-badge num">
@@ -88,8 +96,8 @@ export default function IngTab() {
                       style={{
                         display: 'block',
                         fontFamily: 'var(--display)',
-                        fontWeight: 400,
-                        fontSize: 18,
+                        fontWeight: 700,
+                        fontSize: 16,
                         color: 'var(--rd-ink)',
                       }}
                     >
