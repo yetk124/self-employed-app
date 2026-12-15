@@ -164,7 +164,7 @@ export function ArmButton({
 }: {
   className: string
   onConfirm: () => void
-  armed: string
+  armed: ReactNode
   children: ReactNode
   icon?: IconName
   sub?: ReactNode

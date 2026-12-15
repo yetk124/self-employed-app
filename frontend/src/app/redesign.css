@@ -1600,3 +1600,12 @@ body {
   background: #fdebe9;
   color: var(--rd-coral);
 }
+.rd-srow.act > span:first-child small {
+  display: block;
+  margin-top: 2px;
+  font-size: 12.5px;
+  color: var(--rd-mut2);
+}
+.rd-srow.mute > span.warn {
+  color: #e0484e;
+}

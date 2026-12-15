@@ -288,7 +288,12 @@ export default function Settings() {
           {!synced && <Row label="예시 데이터 넣기 (테스트용)" onClick={() => setSheet('sample')} />}
           <ArmButton
             className="rd-srow act danger"
-            armed="한 번 더 누르면 비워요"
+            armed={
+              <span>
+                정말 지울까요?
+                <small>한 번 더 누르면 매출·지출 기록이 모두 지워져요</small>
+              </span>
+            }
             onConfirm={() => {
               store.update((x) => {
                 x.sales = {}
@@ -297,12 +302,20 @@ export default function Settings() {
               toast('판매 기록을 비웠어요.')
             }}
           >
-            <span>판매 기록 비우기</span>
+            <span>
+              판매 기록 모두 지우기
+              <small>메뉴·식자재·고정비는 그대로 남아요</small>
+            </span>
           </ArmButton>
           {u && (
             <ArmButton
               className="rd-srow act mute"
-              armed="한 번 더 누르면 모든 기록이 삭제돼요"
+              armed={
+                <span className="warn">
+                  정말 탈퇴할까요?
+                  <small>한 번 더 누르면 계정과 모든 기록이 지워지고 되돌릴 수 없어요</small>
+                </span>
+              }
               onConfirm={async () => {
                 if (hasServer && syncOn())
                   try {
@@ -319,7 +332,10 @@ export default function Settings() {
                 toast('탈퇴했어요. 그동안 이용해 주셔서 고마워요.')
               }}
             >
-              <span>회원 탈퇴</span>
+              <span>
+                회원 탈퇴
+                <small>계정과 모든 가게 기록이 삭제돼요</small>
+              </span>
             </ArmButton>
           )}
         </section>
@@ -365,7 +381,7 @@ export default function Settings() {
 
       {sheet === 'off' && (
         <RdSheet title="정기 휴무" onClose={close} foot={ok}>
-          <p className="rd-foot" style={{ marginTop: 0 }}>
+          <p className="rd-foot" style={{ margin: '0 0 14px' }}>
             매주 쉬는 요일을 골라 주세요. 휴무일은 알림을 보내지 않고, 평균·예상 매출 계산에서 빠져요.
           </p>
           <div className="rd-wds">
@@ -440,7 +456,7 @@ export default function Settings() {
 
       {sheet === 'ch' && (
         <RdSheet title="판매 채널" onClose={close} foot={ok}>
-          <p className="rd-foot" style={{ marginTop: 0 }}>
+          <p className="rd-foot" style={{ margin: '0 0 14px' }}>
             카드 수수료율과 포장 용기 값을 내 가게 기준으로 바꿔 주세요.
           </p>
           <div className="rd-chan h">
@@ -529,7 +545,7 @@ export default function Settings() {
             </button>
           }
         >
-          <p className="rd-foot" style={{ marginTop: 0, color: 'var(--rd-coral-t)' }}>
+          <p className="rd-foot" style={{ margin: '0 0 14px', color: 'var(--rd-coral-t)' }}>
             지금 메뉴·식자재·판매 기록이 모두 사라지고 샘플로 바뀌어요.
           </p>
           <BizGrid cur={tplPick || S.tpl} onPick={setTplPick} compact />
@@ -554,7 +570,7 @@ export default function Settings() {
             </button>
           }
         >
-          <p className="rd-foot" style={{ marginTop: 0, fontSize: 13.5 }}>
+          <p className="rd-foot" style={{ margin: 0, fontSize: 13.5 }}>
             화면 확인용이에요. 한식 메뉴 4개, 최근 두 달 판매, 고정비, 영수증으로 채워요. 지금 기록은 사라지고, 판매
             기록 비우기나 템플릿 다시 불러오기로 지울 수 있어요.
           </p>
