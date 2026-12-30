@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import Icon from '../../components/Icon'
 import { UNITS } from '../../data/templates'
 import { classNames } from '../../lib/classNames'
@@ -17,7 +18,6 @@ interface Props {
 }
 
 export default function ReceiptItemEditor({ index, item, isInvalid, onChange, onRemove, onCollapse }: Props) {
-  const { ings: ingredients } = useStore()
   const editedClass = (field: keyof ReceiptItem['original']) =>
     String(item[field]) !== String(item.original[field]) && 'edited'
 
@@ -31,7 +31,7 @@ export default function ReceiptItemEditor({ index, item, isInvalid, onChange, on
           </button>
         )}
       </div>
-      <div className="r1">
+      <div className="r1 two">
         <input
           autoComplete="off"
           name={`rc-n-${index}`}
@@ -40,26 +40,11 @@ export default function ReceiptItemEditor({ index, item, isInvalid, onChange, on
           onBlur={(event) => onChange('name', event.target.value)}
           aria-label="품목"
         />
-        <select
-          autoComplete="off"
-          name={`rc-m-${index}`}
-          className="inp"
-          value={item.match}
-          onChange={(event) => onChange('match', event.target.value)}
-          aria-label="반영할 식자재"
-        >
-          <option value="new">새 식자재</option>
-          {ingredients.map(({ id, name }) => (
-            <option key={id} value={id}>
-              {name}에 반영
-            </option>
-          ))}
-          <option value="skip">저장 안 함</option>
-        </select>
         <button className="x" onClick={onRemove} aria-label="품목 삭제">
           <Icon name="close" width={20} height={20} />
         </button>
       </div>
+      <MatchPicker match={item.match} onPick={(match) => onChange('match', match)} />
       <div className="r2 cap" aria-hidden="true">
         <span>양</span>
         <span>단위</span>
@@ -106,6 +91,65 @@ export default function ReceiptItemEditor({ index, item, isInvalid, onChange, on
       <div className="hint num" style={{ margin: 0 }}>
         <PriceNote item={item} />
       </div>
+    </div>
+  )
+}
+
+/** 평소에는 어디에 반영되는지 한 줄만 보여 주고, '변경'을 눌렀을 때만 검색 목록을 연다. */
+function MatchPicker({ match, onPick }: { match: string; onPick: (match: string) => void }) {
+  const { ings: ingredients } = useStore()
+  const [isOpen, setIsOpen] = useState(false)
+  const [query, setQuery] = useState('')
+  const matched = ingredients.find(({ id }) => id === match)
+  const label = matched ? `${matched.name}에 반영` : match === 'skip' ? '저장 안 함' : '새 식자재로 추가'
+  const found = ingredients.filter(({ name }) => name.includes(query.trim()))
+
+  const pick = (next: string) => {
+    onPick(next)
+    setIsOpen(false)
+    setQuery('')
+  }
+
+  return (
+    <div className="rc-match">
+      <div className="rc-match-now">
+        <span>{label}</span>
+        <button className="link" aria-expanded={isOpen} onClick={() => setIsOpen(!isOpen)}>
+          {isOpen ? '닫기' : '변경'}
+        </button>
+      </div>
+      {isOpen && (
+        <>
+          <input
+            autoComplete="off"
+            className="inp"
+            value={query}
+            placeholder="식자재 검색"
+            aria-label="반영할 식자재 검색"
+            onChange={(event) => setQuery(event.target.value)}
+          />
+          <ul>
+            <li>
+              <button aria-pressed={match === 'new'} onClick={() => pick('new')}>
+                새 식자재로 추가
+              </button>
+            </li>
+            {found.map(({ id, name, unit }) => (
+              <li key={id}>
+                <button aria-pressed={match === id} onClick={() => pick(id)}>
+                  {name}
+                  <small>{unit}</small>
+                </button>
+              </li>
+            ))}
+            <li>
+              <button aria-pressed={match === 'skip'} onClick={() => pick('skip')}>
+                저장 안 함
+              </button>
+            </li>
+          </ul>
+        </>
+      )}
     </div>
   )
 }
