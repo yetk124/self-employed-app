@@ -1,8 +1,6 @@
-/* 리디자인 (2026-12, redesign 브랜치)
-   시안: 홈 D · 장부 D · 관리 E · 식자재 D · 고정비 D · 지표 F3 · 설정 E
-   색 규칙: 옅은 회색 바탕 위 흰 구역, 대표 색 코랄은 홈 머리와 누르는 것에만, 남는 돈은 세이지 그린, 비용은 회갈색 진하기
-   구조 규칙: 구역은 화면 끝까지 닿는 흰 면 + 8px 회색 틈으로 나눠요 (둥근 카드를 쌓지 않아요)
-   app.css 뒤에 불러와서 덮어써요. 새 화면 조각은 rd- 로 시작해요. */
+/* 화면 디자인. app.css 뒤에 불려 덮어쓰며, 새로 추가한 클래스는 rd- 로 시작한다.
+   색: 옅은 회색 바탕에 흰 구역. 코랄은 홈 머리와 누르는 요소, 초록은 남는 돈, 회갈색은 비용.
+   배치: 구역은 화면 끝까지 닿는 흰 면이고, 구역 사이는 8px 띄운다. */
 
 :root {
   --rd-bg: #f3f2f1;
@@ -27,15 +25,14 @@
   --rd-up: #e0484e;
   --rd-down: #3b6fd8;
   --rd-tip: #fff4d9;
-  --rd-shadow: none;
-  /* 화면 좌우 여백. 구역(rd-card)은 이만큼 밖으로 나가 화면 끝까지 닿아요 */
+  /* 화면 좌우 여백. 구역(rd-card)은 이만큼 밖으로 나가 화면 끝에 닿는다 */
   --rd-gx: max(16px, env(safe-area-inset-left, 0px));
   --rd-hero: #ec5a5f;
   --rd-blue-w: #ecf2ff;
   --rd-body:
     'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR',
     'Malgun Gothic', system-ui, sans-serif;
-  /* 제목·숫자도 앱 글꼴(Pretendard)로. 귀여운 Jua 는 쓰지 않아요 */
+  /* 제목과 숫자에도 Jua 대신 앱 글꼴(Pretendard)을 쓴다 */
   --display: var(--rd-body);
   --font: var(--rd-body);
 }
@@ -91,11 +88,9 @@
   }
 }
 
-/* ---------- 글꼴: app.css 의 Jua(400) 자리를 Pretendard 굵게로 ---------- */
+/* 글꼴: app.css 의 Jua(400) 자리를 Pretendard 굵게로 */
 .h1,
 .month,
-.big,
-.kv b,
 .rv-h,
 .auth h1,
 .ob h1,
@@ -111,10 +106,7 @@
 .pill,
 .splash p,
 .tabs2 button,
-.pick4 button,
-.acct .t,
 .label,
-.fab,
 .link,
 .toast {
   font-weight: 700 !important;
@@ -124,7 +116,7 @@ body {
   letter-spacing: -0.01em;
 }
 
-/* ---------- 바탕 ---------- */
+/* 바탕 */
 .app.homebg,
 .app.homebg .top {
   background: var(--rd-bg);
@@ -133,7 +125,7 @@ body {
   font-family: var(--rd-body);
 }
 
-/* ---------- 하단 탭: 평평한 흰 바 ---------- */
+/* 하단 탭: 평평한 흰 바 */
 .nav {
   left: 0;
   right: 0;
@@ -184,7 +176,7 @@ body {
   }
 }
 
-/* ---------- 공통 조각 ---------- */
+/* 공통 조각 */
 .rd-stack {
   display: flex;
   flex-direction: column;
@@ -387,9 +379,6 @@ body {
   border-radius: 99px;
   background: var(--rd-coral);
 }
-.rd-prog.green i {
-  background: var(--rd-green);
-}
 .rd-seg {
   display: flex;
   background: var(--rd-line);
@@ -569,7 +558,7 @@ body {
   color: var(--rd-mut2);
 }
 
-/* ---------- 홈 ---------- */
+/* 홈 */
 .rd-hero {
   position: relative;
   margin-inline: calc(-1 * var(--rd-gx));
@@ -891,7 +880,7 @@ body {
   color: var(--rd-mut);
 }
 
-/* ---------- 장부 ---------- */
+/* 장부 */
 .rd-mnav {
   display: flex;
   align-items: center;
@@ -1041,7 +1030,7 @@ body {
   color: var(--rd-mut2);
 }
 
-/* ---------- 관리 ---------- */
+/* 관리 */
 .rd-warn {
   display: flex;
   align-items: flex-end;
@@ -1196,7 +1185,7 @@ body {
   margin-top: 18px;
 }
 
-/* ---------- 지표 ---------- */
+/* 지표 */
 .rd-donut {
   display: flex;
   align-items: center;
@@ -1463,7 +1452,7 @@ body {
   color: var(--rd-ink);
 }
 
-/* ---------- 설정 ---------- */
+/* 설정 */
 .app.setpg.homebg {
   padding-top: 0;
 }
@@ -1750,7 +1739,7 @@ body {
   height: auto;
 }
 
-/* ---------- PC: 가운데 휴대폰 크기 화면 안에서만 스크롤 ---------- */
+/* PC: 가운데 휴대폰 크기 화면 안에서만 스크롤 */
 @media (min-width: 481px) {
   html,
   body {
@@ -1775,7 +1764,7 @@ body {
   }
 }
 
-/* ---------- 설정: 값 + > 줄, 수정 창 ---------- */
+/* 설정: 값 + > 줄, 수정 창 */
 .rd-sval {
   font-size: 14.5px;
   color: var(--rd-mut);
@@ -1839,11 +1828,11 @@ body {
   color: #e0484e;
 }
 
-/* ---------- 홈: 살아있는 느낌 (인사, 강아지 한마디, 숫자 올라가기, 눌림) ---------- */
+/* 홈: 인사말, 마스코트, 숫자 모션 */
 .rd-mascot {
   position: absolute;
   right: 16px;
-  /* 흰 판 뒤에서 고개를 내밀어요 */
+  /* 흰 판 뒤에서 고개를 내민 위치 */
   bottom: 2px;
   padding: 0;
   background: none;
@@ -2081,7 +2070,7 @@ button.rd-card:active,
   color: #3b6fd8;
 }
 
-/* ---------- 앱 틀: 하단 탭 가운데 입력 버튼, 아래에서 올라오는 창 ---------- */
+/* 앱 틀: 하단 탭 가운데 입력 버튼, 아래에서 올라오는 창 */
 .app {
   padding-top: 0;
 }
@@ -2171,7 +2160,7 @@ body.on-home::before {
   border-radius: 9px;
 }
 
-/* ---------- 구역 안팎 ---------- */
+/* 구역 안팎 */
 .rd-stack > .rd-tip {
   border-radius: 0;
   padding-inline: 20px;
@@ -2191,7 +2180,7 @@ body.on-home::before {
   margin-top: 10px;
 }
 
-/* ---------- 판매 입력 ---------- */
+/* 판매 입력 */
 .sl-list .li {
   gap: 14px;
   padding-block: 14px;
@@ -2230,7 +2219,7 @@ body.on-home::before {
   color: var(--rd-coral-t);
 }
 
-/* ---------- 로그인 ---------- */
+/* 로그인 */
 .app.authbg .auth {
   padding-top: 24px;
 }
@@ -2296,7 +2285,7 @@ body.on-home::before {
   border: 0;
 }
 
-/* ---------- 입력 도우미 ---------- */
+/* 입력 도우미 */
 .money {
   position: relative;
   display: block;
@@ -2385,7 +2374,7 @@ body.on-home::before {
   font-weight: 600;
   color: var(--rd-ink);
 }
-/* 창이 열려 있으면 알림은 위에: 아래에 두면 저장 버튼을 가려요 */
+/* 창이 열려 있으면 알림은 위에: 아래에 두면 저장 버튼을 가린다 */
 .toast {
   width: max-content;
 }
@@ -2403,7 +2392,7 @@ body:has(.mask) .toast {
   color: var(--rd-ink2);
 }
 
-/* ---------- 빈 화면 ---------- */
+/* 빈 화면 */
 .rd-blank {
   display: flex;
   flex-direction: column;
@@ -2442,7 +2431,7 @@ body:has(.mask) .toast {
   margin: 0;
 }
 
-/* ---------- 홈: 첫날 할 일 ---------- */
+/* 홈: 첫날 할 일 */
 .rd-start ol {
   list-style: none;
   margin: 10px 0 -8px;
@@ -2516,7 +2505,7 @@ body:has(.mask) .toast {
   color: var(--rd-ink2);
 }
 
-/* ---------- 판매 입력: 날짜, 불러오기, 개수 직접 입력 ---------- */
+/* 판매 입력: 날짜, 불러오기, 개수 직접 입력 */
 .sl-date {
   display: flex;
   align-items: center;
@@ -2631,7 +2620,7 @@ body:has(.mask) .toast {
   height: 16px;
 }
 
-/* ---------- 영수증 ---------- */
+/* 영수증 */
 .rc-pick {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -2735,7 +2724,7 @@ body:has(.mask) .toast {
   color: var(--rd-mut);
 }
 
-/* ---------- 로그인·첫 설정 ---------- */
+/* 로그인·첫 설정 */
 .auth h1 {
   letter-spacing: -0.03em;
 }
@@ -2803,7 +2792,7 @@ body:has(.mask) .toast {
 .field > .ferr.bad {
   margin-bottom: 4px;
 }
-/* 터치 화면은 마지막으로 누른 자리에 hover 가 남아서, 고르지 않은 항목이 골라진 것처럼 보여요 */
+/* 터치 화면은 마지막으로 누른 자리에 hover 가 남아서, 고르지 않은 항목이 고른 것처럼 보인다 */
 @media (hover: none) {
   .biz-c:not([aria-checked='true']):hover {
     box-shadow: none;

@@ -1,0 +1,757 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`connect > 서버 가게가 없고 기기에서 쓰던 가게가 있으면 서버로 옮긴다 1`] = `
+{
+  "adjustments": [
+    {
+      "date": "2026-01-05",
+      "discount": 500,
+      "refund": 0,
+    },
+  ],
+  "channels": [
+    {
+      "fee_rate": 0,
+      "fixed_fee": 0,
+      "key": "hall",
+      "name": "홀",
+    },
+    {
+      "fee_rate": 0,
+      "fixed_fee": 300,
+      "key": "takeout",
+      "name": "포장",
+    },
+  ],
+  "daily_goal": null,
+  "fixed_costs": [
+    {
+      "amount": 1000,
+      "name": "월세",
+      "paid_on": "2026-01-01",
+    },
+  ],
+  "ingredients": [
+    {
+      "buy_price": 52000,
+      "buy_qty": 20000,
+      "history": [
+        {
+          "buy_price": 52000,
+          "buy_qty": 20000,
+          "from": "2000-01-01",
+        },
+      ],
+      "key": "rice",
+      "name": "쌀",
+      "unit": "g",
+    },
+    {
+      "buy_price": 13000,
+      "buy_qty": 1000,
+      "history": [
+        {
+          "buy_price": 13000,
+          "buy_qty": 1000,
+          "from": "2000-01-01",
+        },
+      ],
+      "key": "pork",
+      "name": "돼지고기 앞다리",
+      "unit": "g",
+    },
+    {
+      "buy_price": 30000,
+      "buy_qty": 10000,
+      "history": [
+        {
+          "buy_price": 30000,
+          "buy_qty": 10000,
+          "from": "2000-01-01",
+        },
+      ],
+      "key": "kimchi",
+      "name": "김치",
+      "unit": "g",
+    },
+    {
+      "buy_price": 1500,
+      "buy_qty": 1,
+      "history": [
+        {
+          "buy_price": 1500,
+          "buy_qty": 1,
+          "from": "2000-01-01",
+        },
+      ],
+      "key": "tofu",
+      "name": "두부",
+      "unit": "모",
+    },
+    {
+      "buy_price": 4500,
+      "buy_qty": 3000,
+      "history": [
+        {
+          "buy_price": 4500,
+          "buy_qty": 3000,
+          "from": "2000-01-01",
+        },
+      ],
+      "key": "onion",
+      "name": "양파",
+      "unit": "g",
+    },
+    {
+      "buy_price": 3000,
+      "buy_qty": 1000,
+      "history": [
+        {
+          "buy_price": 3000,
+          "buy_qty": 1000,
+          "from": "2000-01-01",
+        },
+      ],
+      "key": "scallion",
+      "name": "대파",
+      "unit": "g",
+    },
+    {
+      "buy_price": 25000,
+      "buy_qty": 1000,
+      "history": [
+        {
+          "buy_price": 25000,
+          "buy_qty": 1000,
+          "from": "2000-01-01",
+        },
+      ],
+      "key": "chili",
+      "name": "고춧가루",
+      "unit": "g",
+    },
+    {
+      "buy_price": 7500,
+      "buy_qty": 30,
+      "history": [
+        {
+          "buy_price": 7500,
+          "buy_qty": 30,
+          "from": "2000-01-01",
+        },
+      ],
+      "key": "egg",
+      "name": "계란",
+      "unit": "개",
+    },
+    {
+      "buy_price": 9000,
+      "buy_qty": 1000,
+      "history": [
+        {
+          "buy_price": 9000,
+          "buy_qty": 1000,
+          "from": "2000-01-01",
+        },
+      ],
+      "key": "doenjang",
+      "name": "된장",
+      "unit": "g",
+    },
+    {
+      "buy_price": 1500,
+      "buy_qty": 1,
+      "history": [
+        {
+          "buy_price": 1500,
+          "buy_qty": 1,
+          "from": "2000-01-01",
+        },
+      ],
+      "key": "zucchini",
+      "name": "애호박",
+      "unit": "개",
+    },
+  ],
+  "menus": [
+    {
+      "history": [
+        {
+          "from": "2000-01-01",
+          "price": 9000,
+          "recipe": [
+            {
+              "ingredient": "kimchi",
+              "qty": 200,
+            },
+            {
+              "ingredient": "pork",
+              "qty": 100,
+            },
+            {
+              "ingredient": "tofu",
+              "qty": 0.5,
+            },
+            {
+              "ingredient": "scallion",
+              "qty": 20,
+            },
+            {
+              "ingredient": "rice",
+              "qty": 200,
+            },
+          ],
+        },
+      ],
+      "key": "kjj",
+      "name": "김치찌개",
+      "price": 9000,
+      "recipe": [
+        {
+          "ingredient": "kimchi",
+          "qty": 200,
+        },
+        {
+          "ingredient": "pork",
+          "qty": 100,
+        },
+        {
+          "ingredient": "tofu",
+          "qty": 0.5,
+        },
+        {
+          "ingredient": "scallion",
+          "qty": 20,
+        },
+        {
+          "ingredient": "rice",
+          "qty": 200,
+        },
+      ],
+    },
+    {
+      "history": [
+        {
+          "from": "2000-01-01",
+          "price": 11000,
+          "recipe": [
+            {
+              "ingredient": "pork",
+              "qty": 200,
+            },
+            {
+              "ingredient": "onion",
+              "qty": 100,
+            },
+            {
+              "ingredient": "chili",
+              "qty": 15,
+            },
+            {
+              "ingredient": "scallion",
+              "qty": 30,
+            },
+            {
+              "ingredient": "rice",
+              "qty": 200,
+            },
+          ],
+        },
+      ],
+      "key": "jeyuk",
+      "name": "제육볶음",
+      "price": 11000,
+      "recipe": [
+        {
+          "ingredient": "pork",
+          "qty": 200,
+        },
+        {
+          "ingredient": "onion",
+          "qty": 100,
+        },
+        {
+          "ingredient": "chili",
+          "qty": 15,
+        },
+        {
+          "ingredient": "scallion",
+          "qty": 30,
+        },
+        {
+          "ingredient": "rice",
+          "qty": 200,
+        },
+      ],
+    },
+    {
+      "history": [
+        {
+          "from": "2000-01-01",
+          "price": 8000,
+          "recipe": [
+            {
+              "ingredient": "tofu",
+              "qty": 1,
+            },
+            {
+              "ingredient": "doenjang",
+              "qty": 40,
+            },
+            {
+              "ingredient": "zucchini",
+              "qty": 0.5,
+            },
+            {
+              "ingredient": "onion",
+              "qty": 50,
+            },
+            {
+              "ingredient": "scallion",
+              "qty": 20,
+            },
+            {
+              "ingredient": "rice",
+              "qty": 200,
+            },
+          ],
+        },
+      ],
+      "key": "djj",
+      "name": "된장찌개",
+      "price": 8000,
+      "recipe": [
+        {
+          "ingredient": "tofu",
+          "qty": 1,
+        },
+        {
+          "ingredient": "doenjang",
+          "qty": 40,
+        },
+        {
+          "ingredient": "zucchini",
+          "qty": 0.5,
+        },
+        {
+          "ingredient": "onion",
+          "qty": 50,
+        },
+        {
+          "ingredient": "scallion",
+          "qty": 20,
+        },
+        {
+          "ingredient": "rice",
+          "qty": 200,
+        },
+      ],
+    },
+    {
+      "history": [
+        {
+          "from": "2000-01-01",
+          "price": 7000,
+          "recipe": [
+            {
+              "ingredient": "egg",
+              "qty": 4,
+            },
+            {
+              "ingredient": "scallion",
+              "qty": 20,
+            },
+            {
+              "ingredient": "onion",
+              "qty": 30,
+            },
+          ],
+        },
+      ],
+      "key": "egg",
+      "name": "계란말이",
+      "price": 7000,
+      "recipe": [
+        {
+          "ingredient": "egg",
+          "qty": 4,
+        },
+        {
+          "ingredient": "scallion",
+          "qty": 20,
+        },
+        {
+          "ingredient": "onion",
+          "qty": 30,
+        },
+      ],
+    },
+  ],
+  "off_days": [
+    {
+      "date": "2026-01-06",
+      "status": "off",
+    },
+  ],
+  "off_weekdays": [],
+  "sales": [
+    {
+      "channel": "hall",
+      "date": "2026-01-05",
+      "menu": "kjj",
+      "qty": 2,
+    },
+  ],
+  "store": {
+    "biz_sub": null,
+    "biz_type": "hansik",
+    "close_time": "21:30",
+    "name": "예시 한식당",
+    "open_time": "11:00",
+    "use_template": false,
+  },
+  "tables": null,
+}
+`;
+
+exports[`connect > 서버 가게가 있으면 내려받아 기기 데이터를 바꾼다 1`] = `
+{
+  "adj": {
+    "2026-01-05": {
+      "disc": 1000,
+      "ref": 0,
+    },
+  },
+  "channels": [
+    {
+      "fee": 0,
+      "fixed": 0,
+      "id": "hall",
+      "name": "홀",
+    },
+    {
+      "fee": 0,
+      "fixed": 300,
+      "id": "takeout",
+      "name": "포장",
+    },
+    {
+      "fee": 5,
+      "fixed": 0,
+      "id": "c13",
+      "name": "홀",
+    },
+  ],
+  "fixed": [
+    {
+      "amount": 1500000,
+      "date": "2026-01-01",
+      "id": "f41",
+      "name": "월세",
+    },
+  ],
+  "ings": [
+    {
+      "buyPrice": 28000,
+      "buyQty": 1000,
+      "hist": [
+        {
+          "buyPrice": 20000,
+          "buyQty": 1000,
+          "from": "2000-01-01",
+        },
+        {
+          "buyPrice": 28000,
+          "buyQty": 1000,
+          "from": "2026-01-02",
+        },
+      ],
+      "id": "g21",
+      "name": "원두",
+      "unit": "g",
+    },
+    {
+      "buyPrice": 2800,
+      "buyQty": 1000,
+      "hist": [
+        {
+          "buyPrice": 2800,
+          "buyQty": 1000,
+          "from": "2000-01-01",
+        },
+      ],
+      "id": "g22",
+      "img": "/milk.webp",
+      "name": "우유",
+      "unit": "ml",
+    },
+  ],
+  "menus": [
+    {
+      "hist": [
+        {
+          "from": "2000-01-01",
+          "items": [
+            {
+              "ing": "g21",
+              "qty": 20,
+            },
+            {
+              "ing": "g22",
+              "qty": 200,
+            },
+          ],
+          "price": 4500,
+        },
+      ],
+      "id": "m31",
+      "items": [
+        {
+          "ing": "g21",
+          "qty": 20,
+        },
+        {
+          "ing": "g22",
+          "qty": 200,
+        },
+      ],
+      "name": "라떼",
+      "price": 4500,
+    },
+  ],
+  "off": {
+    "2026-01-06": "off",
+  },
+  "onboarded": true,
+  "receipts": [
+    {
+      "count": 1,
+      "date": "2026-01-02",
+      "edited": 0,
+      "fields": 4,
+      "id": "r51",
+      "items": [
+        {
+          "amount": 28000,
+          "name": "원두",
+          "qty": 1000,
+          "unit": "g",
+        },
+      ],
+      "source": "server",
+      "store": "행복마트",
+      "total": 28000,
+    },
+  ],
+  "sales": {
+    "2026-01-05": {
+      "m31": {
+        "hall": 3,
+        "takeout": 1,
+      },
+    },
+  },
+  "settings": {
+    "bizSub": "베이커리",
+    "close": "20:00",
+    "goal": 300000,
+    "lastNotified": "",
+    "notify": true,
+    "offDays": [
+      0,
+    ],
+    "open": "09:00",
+    "store": "서버 가게",
+    "tables": "",
+  },
+  "tpl": "cafe",
+  "user": {
+    "email": "owner@example.com",
+    "name": "사장",
+    "provider": "email",
+  },
+  "v": 2,
+}
+`;
+
+exports[`flush > 바뀐 항목만 추가·수정·판매·삭제 순서로 올린다 1`] = `
+[
+  {
+    "body": {
+      "biz_sub": null,
+      "biz_type": "pub",
+      "close_time": "22:00",
+      "daily_goal": null,
+      "name": "새 이름",
+      "notify": false,
+      "off_weekdays": [
+        1,
+      ],
+      "tables": 8,
+    },
+    "method": "PUT",
+    "path": "/settings",
+  },
+  {
+    "body": {
+      "fee_rate": 3,
+      "fixed_fee": 0,
+      "name": "홀",
+    },
+    "method": "PUT",
+    "path": "/channels/11",
+  },
+  {
+    "body": {
+      "fee_rate": 100,
+      "fixed_fee": 11,
+      "name": "채널",
+    },
+    "method": "POST",
+    "path": "/channels",
+  },
+  {
+    "body": {
+      "name": "예가체프",
+      "unit": "g",
+    },
+    "method": "PUT",
+    "path": "/ingredients/21",
+  },
+  {
+    "body": {
+      "buy_price": 30000,
+      "buy_qty": 1000,
+      "valid_from": "2026-02-01",
+    },
+    "method": "PUT",
+    "path": "/ingredients/21",
+  },
+  {
+    "body": {
+      "buy_price": 8000,
+      "buy_qty": 1000,
+      "name": "시럽",
+      "unit": "ml",
+    },
+    "method": "POST",
+    "path": "/ingredients",
+  },
+  {
+    "body": {
+      "buy_price": 9000,
+      "buy_qty": 1000,
+      "valid_from": "2026-02-01",
+    },
+    "method": "PUT",
+    "path": "/ingredients/101",
+  },
+  {
+    "body": {
+      "name": "카페라떼",
+    },
+    "method": "PUT",
+    "path": "/menus/31",
+  },
+  {
+    "body": {
+      "price": 5000,
+      "recipe": [
+        {
+          "ingredient_id": 21,
+          "qty": 25,
+        },
+      ],
+      "valid_from": "2026-02-01",
+    },
+    "method": "PUT",
+    "path": "/menus/31",
+  },
+  {
+    "body": {
+      "name": "바닐라라떼",
+      "price": 5500,
+      "recipe": [
+        {
+          "ingredient_id": 101,
+          "qty": 15,
+        },
+      ],
+    },
+    "method": "POST",
+    "path": "/menus",
+  },
+  {
+    "body": {
+      "amount": 1600000,
+      "name": "월세",
+      "paid_on": "2026-01-01",
+    },
+    "method": "PUT",
+    "path": "/fixed-costs/41",
+  },
+  {
+    "body": {
+      "amount": 90000,
+      "name": "관리비",
+      "paid_on": "2026-01-03",
+    },
+    "method": "POST",
+    "path": "/fixed-costs",
+  },
+  {
+    "body": {
+      "discount": 0,
+      "items": [
+        {
+          "channel_id": 11,
+          "menu_id": 31,
+          "qty": 3,
+        },
+        {
+          "channel_id": 12,
+          "menu_id": 31,
+          "qty": 1,
+        },
+      ],
+      "refund": 0,
+    },
+    "method": "PUT",
+    "path": "/sales/2026-01-05",
+  },
+  {
+    "body": {
+      "discount": 0,
+      "items": [
+        {
+          "channel_id": 11,
+          "menu_id": 102,
+          "qty": 2,
+        },
+        {
+          "channel_id": 100,
+          "menu_id": 102,
+          "qty": 1,
+        },
+      ],
+      "refund": 700,
+    },
+    "method": "PUT",
+    "path": "/sales/2026-01-07",
+  },
+  {
+    "body": {
+      "status": "open",
+    },
+    "method": "PUT",
+    "path": "/off-days/2026-01-08",
+  },
+  {
+    "body": {
+      "status": null,
+    },
+    "method": "PUT",
+    "path": "/off-days/2026-01-06",
+  },
+]
+`;

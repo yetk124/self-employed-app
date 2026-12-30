@@ -1,49 +1,53 @@
-/**
- * 서버 부르는 공통 함수. 모든 요청에 로그인 토큰과 가게 ID를 붙여요.
- * VITE_API_BASE 가 비어 있으면 서버 없이 체험 모드 (hasServer = false).
- */
 import { ENV } from '@/shared/config'
 import { getAccessToken } from '../auth/supabase'
+import { readText } from '../lib/storage'
 import type { ApiError } from '../types/api'
 
-const BASE = ENV.apiBase.trim().replace(/\/+$/, '')
-export const hasServer = !!BASE
+const BASE_URL = ENV.apiBase.trim().replace(/\/+$/, '')
+export const STORE_ID_KEY = 'domain.storeId'
 
-export class ApiFail extends Error {
+/** VITE_API_BASE 가 비어 있으면 서버 없이 기기에만 저장하는 체험 모드로 동작한다. */
+export const hasServer = !!BASE_URL
+
+export class ApiRequestError extends Error {
   status: number
   code: string
+
   constructor(status: number, code: string, message: string) {
     super(message)
+    this.name = 'ApiFail'
     this.status = status
     this.code = code
   }
 }
 
-export function storeId() {
-  try {
-    return localStorage.getItem('domain.storeId')
-  } catch {
-    return null
-  }
-}
+export const getStoreId = () => readText(STORE_ID_KEY)
 
-/** JSON 요청. body가 FormData면 그대로 보냄 (사진 업로드) */
-export async function api<T>(path: string, init: Omit<RequestInit, 'body'> & { body?: unknown } = {}): Promise<T> {
-  if (!hasServer) throw new ApiFail(0, 'NO_SERVER', '아직 서버에 연결되지 않았어요.')
+type ApiInit = Omit<RequestInit, 'body' | 'headers'> & { body?: unknown }
+
+export async function api<T>(path: string, { body, ...init }: ApiInit = {}): Promise<T> {
+  if (!hasServer) throw new ApiRequestError(0, 'NO_SERVER', '아직 서버에 연결되지 않았어요.')
+
+  const headers = new Headers()
   const token = await getAccessToken()
-  const sid = storeId()
-  const isForm = init.body instanceof FormData
-  const res = await fetch(`${BASE}/api${path}`, {
+  const currentStoreId = getStoreId()
+  if (token) headers.set('Authorization', `Bearer ${token}`)
+  if (currentStoreId) headers.set('X-Store-Id', currentStoreId)
+  // FormData 는 브라우저가 boundary 를 포함한 Content-Type 을 직접 정한다
+  if (!(body instanceof FormData)) headers.set('Content-Type', 'application/json')
+
+  const response = await fetch(`${BASE_URL}/api${path}`, {
     ...init,
-    body: init.body === undefined ? undefined : isForm ? (init.body as FormData) : JSON.stringify(init.body),
-    headers: {
-      ...(isForm ? {} : { 'Content-Type': 'application/json' }),
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...(sid ? { 'X-Store-Id': sid } : {}),
-      ...init.headers,
-    },
+    headers,
+    body: body === undefined || body instanceof FormData ? body : JSON.stringify(body),
   })
-  const data = (await res.json().catch(() => ({}))) as T & Partial<ApiError>
-  if (!res.ok) throw new ApiFail(res.status, data.error?.code ?? 'SERVER_ERROR', data.error?.message ?? `서버 오류가 났어요. (${res.status})`)
+  const data = (await response.json().catch(() => ({}))) as T & Partial<ApiError>
+  if (!response.ok) {
+    throw new ApiRequestError(
+      response.status,
+      data.error?.code ?? 'SERVER_ERROR',
+      data.error?.message ?? `서버 오류가 났어요. (${response.status})`,
+    )
+  }
   return data
 }

@@ -1,11 +1,9 @@
-/** 카카오 · 구글 · 이메일 버튼 (로그인 화면·저장 전 로그인 유도 공용) */
-export default function SocialButtons({
-  onOauth,
-  onEmail,
-}: {
-  onOauth: (p: 'kakao' | 'google') => void
+interface Props {
+  onOauth: (provider: 'kakao' | 'google') => void
   onEmail: () => void
-}) {
+}
+
+export default function SocialButtons({ onOauth, onEmail }: Props) {
   return (
     <div className="sbtns">
       <button className="sbtn kakao" onClick={() => onOauth('kakao')}>

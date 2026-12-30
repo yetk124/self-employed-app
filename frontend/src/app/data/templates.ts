@@ -1,22 +1,22 @@
 import type { BizKey, Channel, Unit } from '../types'
 
-/** 업종 대분류 10개 + 대표 업종 (온보딩·설정 공용). 가격은 예시예요. */
-export const BIZ: [BizKey, string, string[]][] = [
-  ['hansik', '한식', ['한식당', '고깃집', '국밥집']],
-  ['junsik', '중식', ['중국집', '마라탕']],
-  ['ilsik', '일식', ['초밥', '라멘', '돈카츠']],
-  ['yangsik', '양식', ['파스타', '피자', '스테이크']],
-  ['bunsik', '분식', ['떡볶이', '김밥']],
-  ['cafe', '카페·디저트', ['카페', '베이커리']],
-  ['fastfood', '패스트푸드', ['햄버거', '치킨']],
-  ['pub', '주점', ['호프', '포차', '이자카야']],
-  ['asian', '아시아 음식', ['쌀국수', '태국 음식']],
-  ['salad', '샐러드', ['샐러드', '포케']],
-  ['dosirak', '도시락', ['도시락', '반찬']],
-  ['etc', '기타', ['뷔페', '푸드트럭']],
+/** 온보딩과 설정에서 고르는 업종 */
+export const BIZ_TYPES: { key: BizKey; label: string; examples: string[] }[] = [
+  { key: 'hansik', label: '한식', examples: ['한식당', '고깃집', '국밥집'] },
+  { key: 'junsik', label: '중식', examples: ['중국집', '마라탕'] },
+  { key: 'ilsik', label: '일식', examples: ['초밥', '라멘', '돈카츠'] },
+  { key: 'yangsik', label: '양식', examples: ['파스타', '피자', '스테이크'] },
+  { key: 'bunsik', label: '분식', examples: ['떡볶이', '김밥'] },
+  { key: 'cafe', label: '카페·디저트', examples: ['카페', '베이커리'] },
+  { key: 'fastfood', label: '패스트푸드', examples: ['햄버거', '치킨'] },
+  { key: 'pub', label: '주점', examples: ['호프', '포차', '이자카야'] },
+  { key: 'asian', label: '아시아 음식', examples: ['쌀국수', '태국 음식'] },
+  { key: 'salad', label: '샐러드', examples: ['샐러드', '포케'] },
+  { key: 'dosirak', label: '도시락', examples: ['도시락', '반찬'] },
+  { key: 'etc', label: '기타', examples: ['뷔페', '푸드트럭'] },
 ]
 
-export const CH_DEFAULT: Channel[] = [
+export const DEFAULT_CHANNELS: Channel[] = [
   { id: 'hall', name: '홀', fee: 0, fixed: 0 },
   { id: 'takeout', name: '포장', fee: 0, fixed: 300 },
 ]
@@ -30,7 +30,7 @@ export interface Template {
   menus: MenuRow[]
 }
 
-export const TPL: Record<BizKey, Template> = {
+export const BIZ_TEMPLATES: Record<BizKey, Template> = {
   hansik: {
     label: '한식',
     store: '예시 한식당',
@@ -668,6 +668,6 @@ export const TPL: Record<BizKey, Template> = {
 }
 
 /** 고정비 자주 쓰는 항목 */
-export const FIX_NAMES = ['월세', '관리비', '전기세', '가스비', '수도세', '통신비']
+export const FIXED_COST_NAMES = ['월세', '관리비', '전기세', '가스비', '수도세', '통신비']
 
 export const UNITS: string[] = ['g', 'ml', '개', '장', '모', '봉', '팩', '단', '병', '마리']

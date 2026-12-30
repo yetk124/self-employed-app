@@ -1,92 +1,72 @@
 import { useState } from 'react'
 import { toast } from '@/shared/toast'
 import Icon from '../components/Icon'
+import MenuThumbnail from '../components/MenuThumbnail'
 import MoneyInput from '../components/MoneyInput'
-import { RdThumb } from '../components/rd'
 import Sheet from '../components/Sheet'
 import { dayStats, menuAt } from '../lib/calc'
-import { addD, dk, fmtDay, now, todayKey } from '../lib/date'
-import { won } from '../lib/format'
+import { classNames } from '../lib/classNames'
+import { formatDay, shiftDateKey, todayKey } from '../lib/date'
+import { formatWon } from '../lib/format'
 import { store, useStore } from '../state/store'
 import { useUi } from '../state/ui'
-import type { AppState } from '../types'
+import type { AppState, Menu } from '../types'
 
-const dayOf = (key: string, n: number) => dk(addD(new Date(key + 'T00:00:00'), n))
+const MAX_COUNT = 9999
+const COPY_LOOKBACK_DAYS = 14
 
-/** sel 앞 2주 안에서 판매가 있는 가장 가까운 날 */
-function lastSaleDay(S: AppState, sel: string) {
-  for (let b = 1; b <= 14; b++) {
-    const k = dayOf(sel, -b)
-    if (dayStats(S, k).cnt) return k
-  }
-  return null
+/** 최근 2주 안에서 판매 기록이 있는 가장 가까운 날 */
+function findPreviousSaleDate(state: AppState, date: string) {
+  return Array.from({ length: COPY_LOOKBACK_DAYS }, (_, i) => shiftDateKey(date, -(i + 1))).find(
+    (candidate) => dayStats(state, candidate).count > 0,
+  )
 }
 
-/**
- * 하루 판매 입력: 개수를 직접 치거나 − / + 로 입력, 할인·환불.
- * 바꾸는 즉시 기기에 저장되고, 로그인돼 있으면 서버로도 올라가요.
- */
+function relativeDayLabel(date: string) {
+  if (date === todayKey()) return '오늘'
+  return date === shiftDateKey(todayKey(), -1) ? '어제' : ''
+}
+
 export default function SalesSheet() {
-  const S = useStore()
-  const { sel, setSel, ch: chSel, setCh, close, nudgeLogin, open } = useUi()
-  const ch = S.channels.some((c) => c.id === chSel) ? chSel : S.channels[0]?.id
-  const today = todayKey()
-  const day = S.sales[sel] ?? {}
-  const adj = S.adj[sel] ?? { disc: 0, ref: 0 }
-  const st = dayStats(S, sel)
-  const [adjOpen, setAdjOpen] = useState(false)
-  const [filled, setFilled] = useState('')
-  const showAdj = adjOpen || adj.disc > 0 || adj.ref > 0
-  const prev = st.cnt ? null : lastSaleDay(S, sel)
-  const when = sel === today ? '오늘' : sel === dk(addD(now(), -1)) ? '어제' : ''
+  const { menus } = useStore()
+  return menus.length ? <SalesForm /> : <NoMenuSheet />
+}
 
-  const setCnt = (mid: string, n: number) =>
-    store.update((s) => {
-      const d = (s.sales[sel] ??= {}),
-        m = (d[mid] ??= {})
-      m[ch] = Math.min(9999, Math.max(0, n))
-    })
-  const setAdj = (k: 'disc' | 'ref', v: string) =>
-    store.update((s) => {
-      const a = (s.adj[sel] ??= { disc: 0, ref: 0 })
-      a[k] = +v || 0
-      if (!a.disc && !a.ref) delete s.adj[sel]
-    })
-  const copyFrom = (key: string) => {
-    store.update((s) => {
-      s.sales[sel] = structuredClone(s.sales[key])
-    })
-    setFilled(sel)
-  }
-  const undoCopy = () => {
-    store.update((s) => {
-      s.sales[sel] = {}
-    })
-    setFilled('')
-  }
-  const done = () => {
-    if (!st.cnt) return close()
-    toast(`저장했어요. ${when || fmtDay(sel)} ${won(st.profit)} 남았어요.`)
-    nudgeLogin()
-  }
+function NoMenuSheet() {
+  const { open } = useUi()
+  return (
+    <Sheet
+      title="판매 입력"
+      foot={
+        <button className="btn primary block" onClick={() => open({ kind: 'menu' })}>
+          첫 메뉴 추가하기
+        </button>
+      }
+    >
+      <div className="rd-blank">
+        <img src="/img/mascot.webp" width="96" height="120" alt="" />
+        <b>메뉴를 먼저 하나 추가해 주세요</b>
+        <p>이름과 가격만 넣으면 바로 판매를 입력할 수 있어요.</p>
+      </div>
+    </Sheet>
+  )
+}
 
-  if (!S.menus.length)
-    return (
-      <Sheet
-        title="판매 입력"
-        foot={
-          <button className="btn primary block" onClick={() => open({ kind: 'menu' })}>
-            첫 메뉴 추가하기
-          </button>
-        }
-      >
-        <div className="rd-blank">
-          <img src="/img/mascot.webp" width="96" height="120" alt="" />
-          <b>메뉴를 먼저 하나 추가해 주세요</b>
-          <p>이름과 가격만 넣으면 바로 판매를 입력할 수 있어요.</p>
-        </div>
-      </Sheet>
-    )
+/** 저장 버튼 없이 개수를 바꾸는 즉시 저장한다. */
+function SalesForm() {
+  const state = useStore()
+  const { selectedDate: date, channelId, close, suggestLogin } = useUi()
+  const channel = state.channels.find(({ id }) => id === channelId) ?? state.channels[0]
+  const stats = dayStats(state, date)
+
+  const finish = () => {
+    if (!stats.count) {
+      close()
+      return
+    }
+    toast(`저장했어요. ${relativeDayLabel(date) || formatDay(date)} ${formatWon(stats.profit)} 남았어요.`)
+    suggestLogin()
+  }
 
   return (
     <Sheet
@@ -95,114 +75,194 @@ export default function SalesSheet() {
         <>
           <div className="sl-sum num">
             <span>
-              {st.cnt}개 · 매출 {won(st.rev)}
+              {stats.count}개 · 매출 {formatWon(stats.revenue)}
             </span>
-            <b className={st.profit < 0 ? 'loss' : ''}>{won(st.profit)} 남음</b>
+            <b className={stats.profit < 0 ? 'loss' : ''}>{formatWon(stats.profit)} 남음</b>
           </div>
-          <button className="btn primary" onClick={done}>
-            {st.cnt ? '입력 완료' : '닫기'}
+          <button className="btn primary" onClick={finish}>
+            {stats.count ? '입력 완료' : '닫기'}
           </button>
         </>
       }
     >
-      <div className="sl-date">
-        <button onClick={() => setSel(dayOf(sel, -1))} aria-label="하루 전">
-          <Icon name="l" />
-        </button>
-        <span className="num">
-          {fmtDay(sel)}
-          {when && <em>{when}</em>}
-        </span>
-        <button onClick={() => setSel(dayOf(sel, 1))} disabled={sel >= today} aria-label="하루 뒤">
-          <Icon name="r" />
-        </button>
-      </div>
-      <div className="sl-ch">
-        <div
-          className="seg2"
-          role="tablist"
-          aria-label="판매 채널"
-          style={{ gridTemplateColumns: `repeat(${S.channels.length},1fr)` }}
-        >
-          {S.channels.map((c) => {
-            const n = Object.values(day).reduce((a, x) => a + (+x[c.id] || 0), 0)
-            return (
-              <button key={c.id} role="tab" aria-selected={ch === c.id} onClick={() => setCh(c.id)}>
-                {c.name}
-                <span className="num">{n}</span>
-              </button>
-            )
-          })}
-        </div>
-      </div>
-      {prev && (
-        <button className="sl-copy" onClick={() => copyFrom(prev)}>
-          <span>
-            <b>{fmtDay(prev)}과 똑같이 채우기</b>
-            <small className="num">{dayStats(S, prev).cnt}개를 불러온 뒤 다른 것만 고치면 돼요</small>
-          </span>
-          <Icon name="chev" />
-        </button>
-      )}
-      {filled === sel && st.cnt > 0 && (
-        <div className="sl-copy done" role="status">
-          <span>지난 판매를 불러왔어요. 다른 것만 고쳐 주세요.</span>
-          <button className="link" onClick={undoCopy}>
-            되돌리기
-          </button>
-        </div>
-      )}
+      <DateNav date={date} />
+      <ChannelTabs date={date} selectedId={channel.id} />
+      <CopyPreviousSales date={date} hasSales={stats.count > 0} />
       <ul className="list sl-list">
-        {S.menus.map((mn) => {
-          const n = (day[mn.id] ?? {})[ch] || 0
-          return (
-            <li key={mn.id} className={'li' + (n ? ' on' : '')}>
-              <RdThumb src={mn.img} menu />
-              <div className="grow">
-                <div className="t">{mn.name}</div>
-                <div className="s num">{won(menuAt(mn, sel).price)}</div>
-              </div>
-              <div className="step">
-                <button onClick={() => setCnt(mn.id, n - 1)} disabled={!n} aria-label={`${mn.name} 빼기`}>
-                  −
-                </button>
-                <input
-                  className="num"
-                  type="text"
-                  inputMode="numeric"
-                  autoComplete="off"
-                  name={`cnt-${mn.id}`}
-                  value={n || ''}
-                  placeholder="0"
-                  onFocus={(e) => e.target.select()}
-                  onChange={(e) => setCnt(mn.id, +e.target.value.replace(/\D/g, ''))}
-                  aria-label={`${mn.name} 판매 개수`}
-                />
-                <button className="plus" onClick={() => setCnt(mn.id, n + 1)} aria-label={`${mn.name} 더하기`}>
-                  +
-                </button>
-              </div>
-            </li>
-          )
-        })}
+        {state.menus.map((menu) => (
+          <MenuCountRow key={menu.id} menu={menu} date={date} channelId={channel.id} />
+        ))}
       </ul>
-      {showAdj ? (
-        <div className="grid2">
-          <label className="field">
-            <span>할인한 금액</span>
-            <MoneyInput name="adj-disc" value={adj.disc} placeholder="0" onChange={(v) => setAdj('disc', v)} />
-          </label>
-          <label className="field">
-            <span>환불한 금액</span>
-            <MoneyInput name="adj-ref" value={adj.ref} placeholder="0" onChange={(v) => setAdj('ref', v)} />
-          </label>
-        </div>
-      ) : (
-        <button className="sl-more" onClick={() => setAdjOpen(true)}>
-          <Icon name="plus" />
-          할인·환불이 있었어요
-        </button>
-      )}
+      <AdjustmentFields date={date} />
     </Sheet>
+  )
+}
+
+function DateNav({ date }: { date: string }) {
+  const { setSelectedDate } = useUi()
+  const relativeLabel = relativeDayLabel(date)
+  return (
+    <div className="sl-date">
+      <button onClick={() => setSelectedDate(shiftDateKey(date, -1))} aria-label="하루 전">
+        <Icon name="left" />
+      </button>
+      <span className="num">
+        {formatDay(date)}
+        {relativeLabel && <em>{relativeLabel}</em>}
+      </span>
+      <button onClick={() => setSelectedDate(shiftDateKey(date, 1))} disabled={date >= todayKey()} aria-label="하루 뒤">
+        <Icon name="right" />
+      </button>
+    </div>
+  )
+}
+
+function ChannelTabs({ date, selectedId }: { date: string; selectedId: string }) {
+  const { channels, sales } = useStore()
+  const { setChannelId } = useUi()
+  const countOf = (channelId: string) =>
+    Object.values(sales[date] ?? {}).reduce((sum, byChannel) => sum + (byChannel[channelId] || 0), 0)
+  return (
+    <div className="sl-ch">
+      <div
+        className="seg2"
+        role="tablist"
+        aria-label="판매 채널"
+        style={{ gridTemplateColumns: `repeat(${channels.length},1fr)` }}
+      >
+        {channels.map(({ id, name }) => (
+          <button key={id} role="tab" aria-selected={id === selectedId} onClick={() => setChannelId(id)}>
+            {name}
+            <span className="num">{countOf(id)}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function CopyPreviousSales({ date, hasSales }: { date: string; hasSales: boolean }) {
+  const state = useStore()
+  const [copiedDate, setCopiedDate] = useState('')
+
+  if (hasSales) {
+    if (copiedDate !== date) return null
+    const undo = () => {
+      store.update((draft) => {
+        draft.sales[date] = {}
+      })
+      setCopiedDate('')
+    }
+    return (
+      <div className="sl-copy done" role="status">
+        <span>지난 판매를 불러왔어요. 다른 것만 고쳐 주세요.</span>
+        <button className="link" onClick={undo}>
+          되돌리기
+        </button>
+      </div>
+    )
+  }
+
+  const previousDate = findPreviousSaleDate(state, date)
+  if (!previousDate) return null
+  const copy = () => {
+    store.update((draft) => {
+      draft.sales[date] = structuredClone(draft.sales[previousDate])
+    })
+    setCopiedDate(date)
+  }
+  return (
+    <button className="sl-copy" onClick={copy}>
+      <span>
+        <b>{formatDay(previousDate)}과 똑같이 채우기</b>
+        <small className="num">{dayStats(state, previousDate).count}개를 불러온 뒤 다른 것만 고치면 돼요</small>
+      </span>
+      <Icon name="chevron" />
+    </button>
+  )
+}
+
+function MenuCountRow({ menu, date, channelId }: { menu: Menu; date: string; channelId: string }) {
+  const state = useStore()
+  const count = state.sales[date]?.[menu.id]?.[channelId] || 0
+
+  const setCount = (next: number) =>
+    store.update((draft) => {
+      const day = (draft.sales[date] ??= {})
+      const byChannel = (day[menu.id] ??= {})
+      byChannel[channelId] = Math.min(MAX_COUNT, Math.max(0, next))
+    })
+
+  return (
+    <li className={classNames('li', count > 0 && 'on')}>
+      <MenuThumbnail src={menu.img} />
+      <div className="grow">
+        <div className="t">{menu.name}</div>
+        <div className="s num">{formatWon(menuAt(menu, date).price)}</div>
+      </div>
+      <div className="step">
+        <button onClick={() => setCount(count - 1)} disabled={!count} aria-label={`${menu.name} 빼기`}>
+          −
+        </button>
+        <input
+          className="num"
+          type="text"
+          inputMode="numeric"
+          autoComplete="off"
+          name={`cnt-${menu.id}`}
+          value={count || ''}
+          placeholder="0"
+          onFocus={(event) => event.target.select()}
+          onChange={(event) => setCount(Number(event.target.value.replace(/\D/g, '')))}
+          aria-label={`${menu.name} 판매 개수`}
+        />
+        <button className="plus" onClick={() => setCount(count + 1)} aria-label={`${menu.name} 더하기`}>
+          +
+        </button>
+      </div>
+    </li>
+  )
+}
+
+function AdjustmentFields({ date }: { date: string }) {
+  const { adj } = useStore()
+  const [isOpen, setIsOpen] = useState(false)
+  const { disc: discount, ref: refund } = adj[date] ?? { disc: 0, ref: 0 }
+
+  const save = (disc: number, ref: number) =>
+    store.update((draft) => {
+      if (disc || ref) draft.adj[date] = { disc, ref }
+      else delete draft.adj[date]
+    })
+
+  if (!isOpen && !discount && !refund) {
+    return (
+      <button className="sl-more" onClick={() => setIsOpen(true)}>
+        <Icon name="plus" />
+        할인·환불이 있었어요
+      </button>
+    )
+  }
+  return (
+    <div className="grid2">
+      <label className="field">
+        <span>할인한 금액</span>
+        <MoneyInput
+          name="adj-disc"
+          value={discount}
+          placeholder="0"
+          onChange={(digits) => save(Number(digits), refund)}
+        />
+      </label>
+      <label className="field">
+        <span>환불한 금액</span>
+        <MoneyInput
+          name="adj-ref"
+          value={refund}
+          placeholder="0"
+          onChange={(digits) => save(discount, Number(digits))}
+        />
+      </label>
+    </div>
   )
 }

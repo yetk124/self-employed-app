@@ -1,7 +1,4 @@
-/**
- * 앱 데이터 모양.
- * 기기(localStorage)에 저장하고, 로그인하면 api/sync.ts 가 types/api.ts 모양으로 서버와 주고받아요.
- */
+/** 기기(localStorage)에 저장하는 앱 데이터. 서버와 주고받는 모양은 types/api.ts, 둘 사이의 변환은 api/storeMapper.ts 에 있다. */
 
 export type Unit = 'g' | 'ml' | '개' | '장' | '모' | '봉' | '팩' | '단' | '병' | '마리'
 export type Provider = 'kakao' | 'google' | 'email'
@@ -19,7 +16,7 @@ export type BizKey =
   | 'dosirak'
   | 'etc'
 
-/** 가격 이력 한 줄: from 날짜부터 이 가격이 적용돼요 */
+/** from 날짜부터 적용하는 구매 가격 */
 export interface IngPrice {
   from: string
   buyPrice: number
@@ -44,7 +41,7 @@ export interface RecipeItem {
   qty: number
 }
 
-/** 메뉴 판매가·레시피 이력 한 줄 */
+/** from 날짜부터 적용하는 판매가와 레시피 */
 export interface MenuVersion {
   from: string
   price: number
@@ -106,7 +103,7 @@ export interface ReceiptRecord {
   total: number
   /** 단가에 반영한 식자재 수 */
   count: number
-  /** OCR이 채운 칸 수 / 사장님이 고친 칸 수 (OCR 정확도 지표) */
+  /** 인식으로 채운 칸 수와 그중 사용자가 고친 칸 수. 인식 정확도를 보는 데 쓴다. */
   fields: number
   edited: number
   source: ReceiptSource

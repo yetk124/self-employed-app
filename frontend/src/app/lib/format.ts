@@ -1,29 +1,30 @@
-/** 숫자·날짜 표시 */
+export const pad = (value: number | string) => String(value).padStart(2, '0')
 
-export const pad = (n: number | string) => String(n).padStart(2, '0')
+const withCommas = (value: number) => Math.round(value).toLocaleString('ko-KR')
 
-/** 원: 9,000원 */
-export const won = (n: number) => Math.round(n).toLocaleString('ko-KR') + '원'
+/** 9,000원 */
+export const formatWon = (amount: number) => `${withCommas(amount)}원`
 
-/** 만 단위 숫자만: 38.2, 382, −12 */
-export const manN = (n: number) => {
-  const a = Math.abs(n) / 10000
-  const v = a >= 10 ? Math.round(a).toLocaleString('ko-KR') : a.toFixed(1).replace(/\.0$/, '')
-  return (n < 0 ? '−' : '') + v
+/** 만원 단위 숫자: 38.2만 원 → 38, 1.25만 원 → 1.3, 음수는 − 로 표시 */
+export function formatManwon(amount: number) {
+  const value = Math.abs(amount) / 10_000
+  const text = value >= 10 ? withCommas(value) : value.toFixed(1).replace(/\.0$/, '')
+  return amount < 0 ? `−${text}` : text
 }
 
-/** 그래프 축: 30만, 5,000 */
-export const man = (n: number) => {
-  const a = Math.abs(n)
-  if (a >= 10000) return (a / 10000).toFixed(a >= 100000 ? 0 : 1).replace(/\.0$/, '') + '만'
-  return Math.round(a).toLocaleString('ko-KR')
+/** 좁은 칸에 쓰는 금액: 5,000 / 3.5만 / 38만 */
+export function formatCompact(amount: number) {
+  if (amount < 10_000) return withCommas(amount)
+  return `${(amount / 10_000).toFixed(amount >= 100_000 ? 0 : 1).replace(/\.0$/, '')}만`
 }
 
-/** 달력 칸: 38.2만 */
-export const cmpN = (n: number) =>
-  n >= 10000 ? (n / 10000).toFixed(n >= 100000 ? 0 : 1).replace(/\.0$/, '') + '만' : Math.round(n).toLocaleString('ko-KR')
+/** 단위당 가격: 1.5 / 1,500 */
+export const formatUnitPrice = (price: number) => (price < 10 ? price.toFixed(2).replace(/0$/, '') : withCommas(price))
 
-/** 1단위당 가격: 1.5 / 1,500 */
-export const fmtUnit = (v: number) => (v < 10 ? v.toFixed(2).replace(/0$/, '') : Math.round(v).toLocaleString('ko-KR'))
+export const createId = () => Math.random().toString(36).slice(2, 9)
 
-export const uid = () => Math.random().toString(36).slice(2, 9)
+/** 쉼표만 넣은 숫자: 1,500 */
+export const formatNumber = (value: number) => value.toLocaleString('ko-KR')
+
+/** 부호를 붙인 금액: +9,000원 / −9,000원 */
+export const formatSignedWon = (amount: number) => `${amount >= 0 ? '+' : '−'}${formatWon(Math.abs(amount))}`

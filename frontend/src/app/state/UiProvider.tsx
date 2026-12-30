@@ -3,140 +3,142 @@ import { useLocation, useNavigate } from 'react-router'
 import { track } from '@/shared/analytics'
 import { toast } from '@/shared/toast'
 import { connect, resume } from '../api/sync'
-import { Auth, PROV } from '../auth/auth'
+import { authApi, PROVIDER_LABELS } from '../auth/auth'
 import { todayKey } from '../lib/date'
+import { readText, writeText } from '../lib/storage'
 import type { User } from '../types'
 import { store } from './store'
-import { Ctx, type AuthUi, type Layer, type UiCtx } from './ui'
+import { returnPath, UiContext, type AuthScreen, type Layer, type UiContextValue } from './ui'
 
-function readGateSkip() {
-  try {
-    return sessionStorage.getItem('domain.gateSkip') === '1'
-  } catch {
-    return false
-  }
-}
+const LOGIN_SKIPPED_KEY = 'domain.gateSkip'
+const session = () => sessionStorage
 
 export default function UiProvider({ children }: { children: ReactNode }) {
-  const nav = useNavigate()
-  const loc = useLocation()
-  const [sel, setSel] = useState(todayKey)
-  const [ch, setCh] = useState('hall')
+  const navigate = useNavigate()
+  const { pathname } = useLocation()
+  const [selectedDate, setSelectedDate] = useState(todayKey)
+  const [channelId, setChannelId] = useState('hall')
   const [layer, setLayer] = useState<Layer | null>(null)
-  const [auth, setAuthState] = useState<AuthUi>({ mode: 'main', tab: 'signup', from: '/' })
-  const gateSkipped = useRef(readGateSkip())
+  const [auth, setAuthState] = useState<AuthScreen>({ mode: 'main', tab: 'signup', from: '/' })
+  const isLoginSkipped = useRef(readText(LOGIN_SKIPPED_KEY, session) === '1')
+
+  const close = useCallback(() => setLayer(null), [])
 
   const go = useCallback(
     (path: string) => {
       setLayer(null)
-      nav(path)
+      navigate(path)
       scrollTo(0, 0)
     },
-    [nav],
-  )
-  const open = useCallback((l: Layer) => setLayer(l), [])
-  const close = useCallback(() => setLayer(null), [])
-
-  const nudgeLogin = useCallback(() => {
-    setLayer(store.get().user || gateSkipped.current ? null : { kind: 'gate' })
-  }, [])
-
-  const skipGate = useCallback(() => {
-    gateSkipped.current = true
-    try {
-      sessionStorage.setItem('domain.gateSkip', '1')
-    } catch {
-      /* 무시 */
-    }
-    setLayer(null)
-  }, [])
-
-  const openReceipt = useCallback(
-    () => setLayer(store.get().ocrGuideSeen ? { kind: 'receipt' } : { kind: 'guide', thenReceipt: true }),
-    [],
+    [navigate],
   )
 
-  const salesToday = useCallback(() => {
-    setSel(todayKey())
+  const openTodaySales = useCallback(() => {
+    setSelectedDate(todayKey())
     setLayer({ kind: 'sales' })
   }, [])
 
-  const setAuth = useCallback((p: Partial<AuthUi>) => setAuthState((a) => ({ ...a, ...p })), [])
+  const openReceipt = useCallback(() => setLayer({ kind: store.get().ocrGuideSeen ? 'receipt' : 'receiptGuide' }), [])
+
+  const suggestLogin = useCallback(() => {
+    setLayer(store.get().user || isLoginSkipped.current ? null : { kind: 'loginPrompt' })
+  }, [])
+
+  const skipLogin = useCallback(() => {
+    isLoginSkipped.current = true
+    writeText(LOGIN_SKIPPED_KEY, '1', session)
+    setLayer(null)
+  }, [])
+
+  const setAuth = useCallback(
+    (changes: Partial<AuthScreen>) => setAuthState((current) => ({ ...current, ...changes })),
+    [],
+  )
+
   const openAuth = useCallback(
-    (p: Partial<AuthUi> = {}) => {
-      setAuthState((a) => ({ ...a, mode: 'main', from: loc.pathname === '/auth' ? a.from : loc.pathname, ...p }))
-      setLayer(null)
-      nav('/auth')
-      scrollTo(0, 0)
+    (changes: Partial<AuthScreen> = {}) => {
+      setAuth({ mode: 'main', ...(pathname !== '/auth' && { from: pathname }), ...changes })
+      go('/auth')
     },
-    [loc.pathname, nav],
+    [pathname, setAuth, go],
   )
 
   const signedIn = useCallback(
-    async (u: User) => {
-      const S = store.get()
-      store.update((s) => {
-        s.user = { ...u, since: S.user?.since || new Date().toISOString() }
+    async (user: User) => {
+      store.update((draft) => {
+        draft.user = { ...user, since: draft.user?.since || new Date().toISOString() }
       })
-      track('login', { method: u.provider })
-      // 서버 가게 연결: 있으면 내려받고, 기기에서 쓰던 가게가 있으면 서버로 옮겨요
-      const r = await connect()
-      if (r === 'imported') toast('이 기기에 입력한 기록을 계정에 옮겼어요.')
+      track('login', { method: user.provider })
+
+      const isImported = (await connect()) === 'imported'
+      if (isImported) toast('이 기기에 입력한 기록을 계정에 옮겼어요.')
       if (!store.get().onboarded) {
-        nav('/onboarding')
+        navigate('/onboarding')
         scrollTo(0, 0)
-      } else {
-        const from = auth.from && !['/auth', '/onboarding'].includes(auth.from) ? auth.from : '/'
-        nav(from)
-        if (r !== 'imported') toast(`${PROV[u.provider]} 계정으로 로그인했어요.`)
+        return
       }
+      navigate(returnPath(auth.from))
+      if (!isImported) toast(`${PROVIDER_LABELS[user.provider]} 계정으로 로그인했어요.`)
     },
-    [auth.from, nav],
+    [auth.from, navigate],
   )
 
-  // 앱을 열 때 이미 로그인돼 있으면 서버 최신 데이터로 맞추기
   useEffect(() => {
     void resume()
   }, [])
 
-  // 카카오·구글에서 돌아왔을 때
+  // 카카오·구글 로그인 화면에서 돌아온 경우
   useEffect(() => {
-    let off: (() => void) | undefined
-    Auth.onSession((u) => {
-      if (!store.get().user) void signedIn(u)
-    }).then((f) => (off = f))
-    return () => off?.()
+    const subscription = authApi.onSession((user) => {
+      if (!store.get().user) void signedIn(user)
+    })
+    return () => {
+      void subscription.then((unsubscribe) => unsubscribe())
+    }
   }, [signedIn])
 
-  // Esc 로 창 닫기
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setLayer(null)
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') close()
     }
-    addEventListener('keydown', onKey)
-    return () => removeEventListener('keydown', onKey)
-  }, [])
+    addEventListener('keydown', handleKeyDown)
+    return () => removeEventListener('keydown', handleKeyDown)
+  }, [close])
 
-  const value = useMemo<UiCtx>(
+  const value = useMemo<UiContextValue>(
     () => ({
-      sel,
-      setSel,
-      ch,
-      setCh,
+      selectedDate,
+      setSelectedDate,
+      channelId,
+      setChannelId,
       layer,
-      open,
+      open: setLayer,
       close,
-      nudgeLogin,
-      skipGate,
+      openTodaySales,
       openReceipt,
-      salesToday,
+      suggestLogin,
+      skipLogin,
       go,
       auth,
       setAuth,
       openAuth,
       signedIn,
     }),
-    [sel, ch, layer, open, close, nudgeLogin, skipGate, openReceipt, salesToday, go, auth, setAuth, openAuth, signedIn],
+    [
+      selectedDate,
+      channelId,
+      layer,
+      close,
+      openTodaySales,
+      openReceipt,
+      suggestLogin,
+      skipLogin,
+      go,
+      auth,
+      setAuth,
+      openAuth,
+      signedIn,
+    ],
   )
-  return <Ctx.Provider value={value}>{children}</Ctx.Provider>
+  return <UiContext.Provider value={value}>{children}</UiContext.Provider>
 }

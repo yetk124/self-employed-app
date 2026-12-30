@@ -2,53 +2,61 @@ import { useLocation } from 'react-router'
 import { useUi } from '../state/ui'
 import Icon, { type IconName } from './Icon'
 
-const TABS: [path: string, label: string, icon: IconName, on: IconName][] = [
-  ['/', '홈', 'home', 'homeF'],
-  ['/ledger', '장부', 'book', 'bookF'],
-  ['/manage', '관리', 'manage', 'manageF'],
-  ['/settings', '설정', 'gear', 'gearF'],
-]
-
-const buzz = (ms = 8) => {
-  try {
-    navigator.vibrate?.(ms)
-  } catch {
-    /* 무시 */
-  }
+interface Tab {
+  path: string
+  label: string
+  icon: IconName
+  activeIcon: IconName
 }
 
-/** 하단 탭. 가운데 + 는 어느 화면에서든 오늘 판매 입력을 열어요. */
+const LEFT_TABS: Tab[] = [
+  { path: '/', label: '홈', icon: 'home', activeIcon: 'homeFilled' },
+  { path: '/ledger', label: '장부', icon: 'book', activeIcon: 'bookFilled' },
+]
+const RIGHT_TABS: Tab[] = [
+  { path: '/manage', label: '관리', icon: 'manage', activeIcon: 'manageFilled' },
+  { path: '/settings', label: '설정', icon: 'gear', activeIcon: 'gearFilled' },
+]
+
+const vibrate = () => navigator.vibrate?.(8)
+
 export default function TabBar() {
-  const { go, salesToday } = useUi()
+  const { openTodaySales } = useUi()
   const { pathname } = useLocation()
   if (pathname === '/auth' || pathname === '/onboarding') return null
-  const cur = pathname === '/metrics' ? '/' : pathname
-  const tab = ([path, label, icon, on]: (typeof TABS)[number]) => (
-    <button
-      key={path}
-      className="tab"
-      aria-current={path === cur ? 'page' : undefined}
-      onPointerDown={() => buzz(8)}
-      onClick={() => go(path)}
-    >
-      <span className="ti">
-        <Icon name={path === cur ? on : icon} />
-      </span>
-      <span>{label}</span>
-    </button>
-  )
+
+  // 지표는 홈에서 들어가는 화면이라 홈 탭을 활성으로 둔다
+  const activePath = pathname === '/metrics' ? '/' : pathname
+  const renderTab = (tab: Tab) => <TabButton key={tab.path} tab={tab} isActive={tab.path === activePath} />
   return (
     <nav className="nav" aria-label="메뉴">
       <div className="nav-in">
-        {TABS.slice(0, 2).map(tab)}
-        <button className="tab-add" onPointerDown={() => buzz(8)} onClick={salesToday}>
+        {LEFT_TABS.map(renderTab)}
+        <button className="tab-add" onPointerDown={vibrate} onClick={openTodaySales}>
           <i>
             <Icon name="plus" />
           </i>
           판매 입력
         </button>
-        {TABS.slice(2).map(tab)}
+        {RIGHT_TABS.map(renderTab)}
       </div>
     </nav>
+  )
+}
+
+function TabButton({ tab, isActive }: { tab: Tab; isActive: boolean }) {
+  const { go } = useUi()
+  return (
+    <button
+      className="tab"
+      aria-current={isActive ? 'page' : undefined}
+      onPointerDown={vibrate}
+      onClick={() => go(tab.path)}
+    >
+      <span className="ti">
+        <Icon name={isActive ? tab.activeIcon : tab.icon} />
+      </span>
+      <span>{tab.label}</span>
+    </button>
   )
 }

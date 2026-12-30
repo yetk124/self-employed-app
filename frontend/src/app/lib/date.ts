@@ -1,51 +1,55 @@
 import { pad } from './format'
 
-/** 날짜 키 YYYY-MM-DD (월은 0부터) */
-export const ds = (y: number, m: number, d: number) => `${y}-${pad(m + 1)}-${pad(d)}`
-export const dk = (d: Date) => ds(d.getFullYear(), d.getMonth(), d.getDate())
+export const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토']
+/** 월요일부터 시작하는 요일 번호 */
+export const WEEKDAY_ORDER = [1, 2, 3, 4, 5, 6, 0]
+
+/** 날짜 키(YYYY-MM-DD). month 는 Date 와 같이 0부터 시작한다. */
+export const dateKey = (year: number, month: number, day: number) => `${year}-${pad(month + 1)}-${pad(day)}`
+export const toDateKey = (date: Date) => dateKey(date.getFullYear(), date.getMonth(), date.getDate())
 export const now = () => new Date()
-export const todayKey = () => dk(now())
+export const todayKey = () => toDateKey(now())
 
-export const WD = ['일', '월', '화', '수', '목', '금', '토']
-
-/** 그 달의 날 수 (월은 0부터) */
-export const dimOf = (y: number, m: number) => new Date(y, m + 1, 0).getDate()
-
-export const addD = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n)
-
-/** a~b 날짜 키 목록 */
-export function keysFrom(a: Date, b: Date) {
-  const out: string[] = []
-  for (let d = new Date(a); d <= b; d.setDate(d.getDate() + 1)) out.push(dk(d))
-  return out
+export function parseDateKey(key: string) {
+  const [year, month, day] = key.split('-').map(Number)
+  return new Date(year, month - 1, day)
 }
 
-/** 날짜 키 → 요일 번호 */
-export const wdOf = (k: string) => {
-  const [y, m, d] = k.split('-').map(Number)
-  return new Date(y, m - 1, d).getDay()
+/** 화면 표시용 월(1부터)과 일 */
+export function monthAndDay(key: string) {
+  const [, month, day] = key.split('-').map(Number)
+  return { month, day }
 }
+
+export const shiftDateKey = (key: string, days: number) => toDateKey(addDays(parseDateKey(key), days))
+
+export const daysInMonth = (year: number, month: number) => new Date(year, month + 1, 0).getDate()
+
+export const addDays = (date: Date, days: number) =>
+  new Date(date.getFullYear(), date.getMonth(), date.getDate() + days)
+
+export const startOfToday = () => addDays(now(), 0)
+
+/** 월요일을 한 주의 시작으로 본다. */
+export const startOfWeek = (date: Date) => addDays(date, -((date.getDay() + 6) % 7))
+
+export function weekDates(date: Date) {
+  const monday = startOfWeek(date)
+  return Array.from({ length: 7 }, (_, i) => addDays(monday, i))
+}
+
+/** start 부터 end 까지(양 끝 포함)의 날짜 키 */
+export function dateKeysBetween(start: Date, end: Date) {
+  const keys: string[] = []
+  for (let date = start; date <= end; date = addDays(date, 1)) keys.push(toDateKey(date))
+  return keys
+}
+
+export const weekdayOf = (key: string) => parseDateKey(key).getDay()
 
 /** 11월 9일 (월) */
-export const fmtDay = (key: string) => {
-  const [y, m, d] = key.split('-').map(Number)
-  return new Intl.DateTimeFormat('ko-KR', { month: 'long', day: 'numeric', weekday: 'short' }).format(new Date(y, m - 1, d))
-}
+export const formatDay = (key: string) =>
+  new Intl.DateTimeFormat('ko-KR', { month: 'long', day: 'numeric', weekday: 'short' }).format(parseDateKey(key))
 
-/** 월요일부터 7일 */
-export function weekRange(anchor: Date) {
-  const off = (anchor.getDay() + 6) % 7
-  const mon = new Date(anchor.getFullYear(), anchor.getMonth(), anchor.getDate() - off)
-  return [...Array(7)].map((_, i) => new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + i))
-}
-
-/** 날짜를 섞어 쓰지 않도록 고정 시드 난수 (예시 데이터용) */
-export function mulberry(a: number) {
-  return () => {
-    a |= 0
-    a = (a + 0x6d2b79f5) | 0
-    let t = Math.imul(a ^ (a >>> 15), 1 | a)
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
-}
+/** HH:MM */
+export const formatTime = (date: Date) => `${pad(date.getHours())}:${pad(date.getMinutes())}`

@@ -1,422 +1,433 @@
 /**
- * 원가·마진·매출 계산. 화면 미리보기용이고, 서버가 생기면 같은 규칙으로 서버에서 계산해요.
- *
- * 가격 이력 규칙 (2026-11-09)
- *  - 식자재 단가·메뉴 판매가·레시피를 날짜별로 기록해요 (hist).
- *  - 장부·지표는 "그 날짜에 유효했던 값"으로 계산해요. 오늘 양파값이 올라도 지난 장부 이익은 그대로예요.
- *  - 서버: ingredient_price_history · menu_price_history + sales 에 unit_price·unit_cost 스냅샷
+ * 원가·마진·매출 계산.
+ * 식자재 단가, 메뉴 판매가, 레시피는 날짜별 이력(hist)을 가진다.
+ * 과거 날짜의 매출과 이익은 그 날짜에 유효했던 값으로 계산하므로 오늘 단가를 바꿔도 달라지지 않는다.
  */
-import type { AppState, Channel, IngPrice, Ingredient, Menu, MenuVersion, RecipeItem } from '../types'
-import { addD, dimOf, dk, ds, keysFrom, now, todayKey, wdOf } from './date'
+import type { AppState, Channel, FixedCost, IngPrice, Ingredient, Menu, MenuVersion, RecipeItem } from '../types'
+import {
+  addDays,
+  daysInMonth,
+  toDateKey,
+  dateKey,
+  dateKeysBetween,
+  startOfToday,
+  startOfWeek,
+  todayKey,
+  weekdayOf,
+} from './date'
 
-export const D0 = '2000-01-01'
+/** 이력이 없던 데이터의 시작일 */
+export const HISTORY_START = '2000-01-01'
 
-/* ---------- 가격 이력 ---------- */
-export function atDate<T extends { from: string }>(h: T[] | undefined, d: string): T | null {
-  let r: T | null = null
-  for (const x of h ?? []) if (x.from <= d && (!r || x.from >= r.from)) r = x
-  return r ?? h?.[0] ?? null
+/** 이 비율부터 원가율이 높다고 안내한다 */
+export const HIGH_COST_RATE = 0.4
+
+const DEFAULT_DAILY_GOAL = 300_000
+const DEFAULT_TABLE_COUNT = 12
+/** 방문 기록이 없어 홀에서 팔린 메뉴 2개를 1팀으로 본다 */
+const MENUS_PER_TABLE_VISIT = 2
+
+type Dated = { from: string }
+type RecipeCosting = Pick<AppState, 'ings'>
+
+const toNumber = (value: unknown) => Number(value) || 0
+const sumBy = <T>(items: T[], pick: (item: T) => number) => items.reduce((sum, item) => sum + pick(item), 0)
+
+/** 해당 날짜에 유효한 이력. 첫 이력보다 이전 날짜면 첫 이력을 쓴다. */
+export function entryAt<T extends Dated>(history: T[] | undefined, date: string): T | null {
+  let current: T | null = null
+  for (const entry of history ?? []) {
+    if (entry.from <= date && (!current || entry.from >= current.from)) current = entry
+  }
+  return current ?? history?.[0] ?? null
 }
 
-export function pushHist<T extends { from: string }>(h: T[], e: T) {
-  const i = h.findIndex((x) => x.from === e.from)
-  if (i >= 0) h[i] = e
-  else h.push(e)
-  h.sort((a, b) => (a.from < b.from ? -1 : 1))
+export function addHistory<T extends Dated>(history: T[], entry: T) {
+  const index = history.findIndex((item) => item.from === entry.from)
+  if (index >= 0) history[index] = entry
+  else history.push(entry)
+  history.sort((a, b) => (a.from < b.from ? -1 : 1))
 }
 
-export const ingHist = (g: Ingredient): IngPrice[] =>
-  (g.hist ?? [{ from: D0, buyPrice: g.buyPrice, buyQty: g.buyQty }]).map((x) => ({ ...x }))
+export const ingredientHistory = ({ hist, buyPrice, buyQty }: Ingredient): IngPrice[] =>
+  (hist ?? [{ from: HISTORY_START, buyPrice, buyQty }]).map((entry) => ({ ...entry }))
 
-export const menuHist = (m: Menu): MenuVersion[] =>
-  (m.hist ?? [{ from: D0, price: m.price, items: m.items }]).map((x) => ({
-    ...x,
-    items: x.items.map((i) => ({ ...i })),
+export const menuHistory = ({ hist, price, items }: Menu): MenuVersion[] =>
+  (hist ?? [{ from: HISTORY_START, price, items }]).map((version) => ({
+    ...version,
+    items: version.items.map((item) => ({ ...item })),
   }))
 
-/** 지금 값(buyPrice·buyQty)을 오늘 기준 이력과 맞춤 */
-export function syncIng(g: Ingredient) {
-  const x = atDate(g.hist, todayKey())
-  if (x) {
-    g.buyPrice = x.buyPrice
-    g.buyQty = x.buyQty
+/** buyPrice, buyQty 를 오늘 유효한 이력에 맞춘다. */
+export function syncCurrentPrice(ingredient: Ingredient) {
+  const current = entryAt(ingredient.hist, todayKey())
+  if (!current) return
+  ingredient.buyPrice = current.buyPrice
+  ingredient.buyQty = current.buyQty
+}
+
+export function fillMissingHistory(state: AppState) {
+  for (const ingredient of state.ings) {
+    if (!Array.isArray(ingredient.hist)) ingredient.hist = ingredientHistory(ingredient)
+  }
+  for (const menu of state.menus) {
+    if (!Array.isArray(menu.hist)) menu.hist = menuHistory(menu)
   }
 }
 
-/** 예전 데이터에 이력이 없으면 만들어 둠 */
-export function migrateHist(S: AppState) {
-  S.ings.forEach((g) => {
-    if (!Array.isArray(g.hist)) g.hist = ingHist(g)
-  })
-  S.menus.forEach((m) => {
-    if (!Array.isArray(m.hist)) m.hist = menuHist(m)
-  })
+export const findIngredient = (state: RecipeCosting, id: string) =>
+  state.ings.find((ingredient) => ingredient.id === id)
+
+export const unitPrice = (price?: Pick<Ingredient, 'buyPrice' | 'buyQty'> | null) =>
+  price && price.buyQty > 0 ? price.buyPrice / price.buyQty : 0
+
+export const unitPriceAt = (ingredient: Ingredient | undefined, date: string) =>
+  unitPrice(entryAt(ingredient?.hist, date) ?? ingredient)
+
+export const countMenusUsing = (state: AppState, ingredientId: string) =>
+  state.menus.filter((menu) => menu.items.some((item) => item.ing === ingredientId)).length
+
+/** 처음 등록한 뒤 단가를 바꾼 적이 있으면 마지막으로 바꾼 날짜 */
+export function lastPriceChange(ingredient: Ingredient) {
+  const history = ingredientHistory(ingredient)
+  return history.length > 1 ? history[history.length - 1].from : null
 }
 
-/* ---------- 원가 ---------- */
-export const findIng = (S: Pick<AppState, 'ings'>, id: string) => S.ings.find((x) => x.id === id)
-export const unitPrice = (g?: Pick<Ingredient, 'buyPrice' | 'buyQty'> | null) =>
-  g && g.buyQty > 0 ? g.buyPrice / g.buyQty : 0
+/** 현재 단가 기준 메뉴 1개 원가 */
+export const menuCost = (state: RecipeCosting, menu: { items: RecipeItem[] }) =>
+  sumBy(menu.items, (item) => unitPrice(findIngredient(state, item.ing)) * toNumber(item.qty))
 
-/** 지금 단가로 계산한 메뉴 1개 원가 */
-export const menuCost = (S: Pick<AppState, 'ings'>, m: { items: RecipeItem[] }) =>
-  m.items.reduce((s, it) => s + unitPrice(findIng(S, it.ing)) * (+it.qty || 0), 0)
+/** 해당 채널에서 1개 팔 때 남는 금액 */
+export const channelMargin = (state: RecipeCosting, menu: { price: number; items: RecipeItem[] }, channel: Channel) =>
+  menu.price - menuCost(state, menu) - channelFee(menu.price, channel)
 
-/** 채널별 1개 팔 때 남는 돈 */
-export const chMargin = (S: Pick<AppState, 'ings'>, m: { price: number; items: RecipeItem[] }, ch: Channel) =>
-  m.price - menuCost(S, m) - (m.price * ch.fee) / 100 - (+ch.fixed || 0)
+const channelFee = (price: number, channel: Pick<Channel, 'fee' | 'fixed'>) =>
+  (price * channel.fee) / 100 + toNumber(channel.fixed)
 
-export const unitPriceAt = (g: Ingredient | undefined, d: string) => {
-  if (!g) return 0
-  const x = atDate(g.hist, d)
-  return x ? (x.buyQty > 0 ? x.buyPrice / x.buyQty : 0) : unitPrice(g)
-}
-export const menuAt = (m: Menu, d: string): { price: number; items: RecipeItem[] } => {
-  const x = atDate(m.hist, d)
-  return x ? { price: x.price, items: x.items ?? [] } : m
-}
-/** 그 날짜 기준 메뉴 1개 원가. list를 주면 그 식자재 목록으로 계산 (영수증 저장 전 미리보기) */
-export const menuCostAt = (S: AppState, m: Menu, d: string, list?: Ingredient[]) =>
-  menuAt(m, d).items.reduce(
-    (s, it) => s + unitPriceAt(list ? list.find((y) => y.id === it.ing) : findIng(S, it.ing), d) * (+it.qty || 0),
-    0,
+export const menuAt = (menu: Menu, date: string): { price: number; items: RecipeItem[] } =>
+  entryAt(menu.hist, date) ?? menu
+
+/** 해당 날짜 기준 메뉴 1개 원가. 저장 전 미리보기에서는 바뀔 식자재 목록을 ingredients 로 넘긴다. */
+export const menuCostAt = (state: RecipeCosting, menu: Menu, date: string, ingredients = state.ings) =>
+  sumBy(
+    menuAt(menu, date).items ?? [],
+    (item) => unitPriceAt(findIngredient({ ings: ingredients }, item.ing), date) * toNumber(item.qty),
   )
 
-/* ---------- 하루 합계 ---------- */
 export interface DayStats {
   /** 순매출 = 총매출 − 할인 − 환불 */
-  rev: number
+  revenue: number
   gross: number
-  disc: number
-  ref: number
+  discount: number
+  refund: number
   cost: number
   fee: number
   profit: number
-  cnt: number
-  per: { m: Menu; n: number; p: number }[]
+  count: number
+  menus: MenuSales[]
 }
 
-export function dayStats(S: AppState, d: string): DayStats {
-  const day = S.sales[d] ?? {}
-  let gross = 0,
-    cost = 0,
-    fee = 0,
-    cnt = 0
-  const per: DayStats['per'] = []
-  for (const mid in day) {
-    const m = S.menus.find((x) => x.id === mid)
-    if (!m) continue
-    const pr = menuAt(m, d).price,
-      c = menuCostAt(S, m, d)
-    let n2 = 0,
-      p2 = 0
-    for (const cid in day[mid]) {
-      const n = +day[mid][cid] || 0
-      if (!n) continue
-      const ch = S.channels.find((x) => x.id === cid) ?? { fee: 0, fixed: 0 }
-      gross += pr * n
-      cost += c * n
-      const f = ((pr * ch.fee) / 100 + (+ch.fixed || 0)) * n
-      fee += f
-      n2 += n
-      p2 += (pr - c) * n - f
+export function dayStats(state: AppState, date: string): DayStats {
+  const adjustment = state.adj[date]
+  const stats: DayStats = {
+    revenue: 0,
+    gross: 0,
+    discount: toNumber(adjustment?.disc),
+    refund: toNumber(adjustment?.ref),
+    cost: 0,
+    fee: 0,
+    profit: 0,
+    count: 0,
+    menus: [],
+  }
+
+  for (const [menuId, byChannel] of Object.entries(state.sales[date] ?? {})) {
+    const menu = state.menus.find((m) => m.id === menuId)
+    if (!menu) continue
+    const { price } = menuAt(menu, date)
+    const cost = menuCostAt(state, menu, date)
+    let count = 0
+    let profit = 0
+    for (const [channelId, value] of Object.entries(byChannel)) {
+      const qty = toNumber(value)
+      if (!qty) continue
+      const channel = state.channels.find((c) => c.id === channelId) ?? { fee: 0, fixed: 0 }
+      const fee = channelFee(price, channel) * qty
+      stats.gross += price * qty
+      stats.cost += cost * qty
+      stats.fee += fee
+      count += qty
+      profit += (price - cost) * qty - fee
     }
-    cnt += n2
-    if (n2) per.push({ m, n: n2, p: p2 })
+    stats.count += count
+    if (count) stats.menus.push({ menu, count, profit })
   }
-  per.sort((a, b) => b.p - a.p)
-  const ad = S.adj[d] ?? { disc: 0, ref: 0 },
-    disc = +ad.disc || 0,
-    ref = +ad.ref || 0,
-    rev = gross - disc - ref
-  return { rev, gross, disc, ref, cost, fee, profit: rev - cost - fee, cnt, per }
+
+  stats.menus.sort((a, b) => b.profit - a.profit)
+  stats.revenue = stats.gross - stats.discount - stats.refund
+  stats.profit = stats.revenue - stats.cost - stats.fee
+  return stats
 }
 
-/* ---------- 휴무일 ---------- */
-export const regularOff = (S: AppState, k: string) => (S.settings.offDays ?? []).includes(wdOf(k))
-export function isOffDay(S: AppState, k: string) {
-  const o = S.off[k]
-  if (o === 'open') return false
-  if (o === 'off') return true
-  return regularOff(S, k)
-}
-/** 영업일: 판매가 있으면 무조건 영업, 없으면 휴무가 아닌 날 */
-export const isOpenDay = (S: AppState, k: string) => dayStats(S, k).cnt > 0 || !isOffDay(S, k)
-export function toggleOff(S: AppState, k: string) {
-  const reg = regularOff(S, k)
-  if (isOffDay(S, k)) {
-    if (reg) S.off[k] = 'open'
-    else delete S.off[k]
-  } else {
-    if (reg) delete S.off[k]
-    else S.off[k] = 'off'
-  }
+export const isRegularOff = (state: AppState, date: string) => (state.settings.offDays ?? []).includes(weekdayOf(date))
+
+/** 날짜별 지정(off/open)이 정기 휴무 요일보다 우선한다. */
+export function isOffDay(state: AppState, date: string) {
+  const mark = state.off[date]
+  return mark ? mark === 'off' : isRegularOff(state, date)
 }
 
-/* ---------- 목표·연속 달성 ---------- */
-export function autoGoal(S: AppState) {
-  const t = now()
-  let sum = 0,
-    n = 0
-  for (let b = 1; b <= 28; b++) {
-    const st = dayStats(S, dk(new Date(t.getFullYear(), t.getMonth(), t.getDate() - b)))
-    if (st.cnt) {
-      sum += st.rev
-      n++
-    }
-  }
-  return n ? Math.max(10000, Math.round(sum / n / 10000) * 10000) : 300000
+/** 판매 기록이 있으면 휴무로 지정한 날이어도 영업일로 본다. */
+export const isOpenDay = (state: AppState, date: string) => dayStats(state, date).count > 0 || !isOffDay(state, date)
+
+export function toggleOffDay(state: AppState, date: string) {
+  const willOpen = isOffDay(state, date)
+  if (willOpen === isRegularOff(state, date)) state.off[date] = willOpen ? 'open' : 'off'
+  else delete state.off[date]
 }
-export const goalOf = (S: AppState) => {
-  const g = +(S.settings.goal ?? 0) || 0
-  return g > 0 ? g : autoGoal(S)
+
+/** 최근 4주 영업일의 평균 매출(만원 단위) */
+export function averageDailyRevenue(state: AppState) {
+  const today = startOfToday()
+  const revenues = Array.from({ length: 28 }, (_, i) => dayStats(state, toDateKey(addDays(today, -(i + 1)))))
+    .filter((stats) => stats.count)
+    .map((stats) => stats.revenue)
+  if (!revenues.length) return DEFAULT_DAILY_GOAL
+  const average = sumBy(revenues, (revenue) => revenue) / revenues.length
+  return Math.max(10_000, Math.round(average / 10_000) * 10_000)
 }
-/** 기록 없는 날(휴무)은 건너뛰고, 3일 넘게 비면 끊김. 오늘은 달성했을 때만 셈 */
-export function streakOf(S: AppState, G: number) {
-  const t = now(),
-    today = todayKey()
-  let n = 0,
-    gap = 0
-  for (let b = 0; b < 180; b++) {
-    const k = dk(new Date(t.getFullYear(), t.getMonth(), t.getDate() - b)),
-      st = dayStats(S, k)
-    if (!st.cnt) {
-      if (isOffDay(S, k)) continue
-      if (k !== today && ++gap >= 3) break
+
+export function dailyGoal(state: AppState) {
+  const goal = toNumber(state.settings.goal)
+  return goal > 0 ? goal : averageDailyRevenue(state)
+}
+
+/**
+ * 목표를 연속으로 달성한 일수.
+ * 휴무일은 건너뛰고, 영업일인데 기록이 없는 날이 3일 이어지면 끊긴 것으로 본다. 오늘은 달성했을 때만 센다.
+ */
+export function goalStreak(state: AppState, goal: number) {
+  const today = startOfToday()
+  let streak = 0
+  let missingDays = 0
+  for (let daysAgo = 0; daysAgo < 180; daysAgo++) {
+    const isToday = daysAgo === 0
+    const date = toDateKey(addDays(today, -daysAgo))
+    const stats = dayStats(state, date)
+    if (!stats.count) {
+      if (isToday || isOffDay(state, date)) continue
+      if (++missingDays >= 3) break
       continue
     }
-    gap = 0
-    if (st.rev >= G) n++
-    else if (k !== today) break
+    missingDays = 0
+    if (stats.revenue >= goal) streak++
+    else if (!isToday) break
   }
-  return n
+  return streak
 }
 
-/* ---------- 한 달·기간 합계 ---------- */
-/** 지출 = 식자재 원가 + 포장비 등 채널 비용 + 고정비(낸 날 전액) */
-export function monthSum(S: AppState, y: number, m: number, upto: number | null) {
-  const days = dimOf(y, m),
-    last = Math.min(upto || days, days),
-    today = todayKey()
-  let rev = 0,
-    cost = 0,
-    fee = 0
-  for (let d = 1; d <= last; d++) {
-    const k = ds(y, m, d)
-    if (k > today) break
-    const st = dayStats(S, k)
-    rev += st.rev
-    cost += st.cost
-    fee += st.fee
-  }
-  const from = ds(y, m, 1),
-    to = ds(y, m, last)
-  const fixed = S.fixed.filter((f) => f.date >= from && f.date <= to).reduce((a, f) => a + (+f.amount || 0), 0)
-  const spend = cost + fee + fixed
-  return { rev, spend, profit: rev - spend, fixed }
-}
+const sumFixedCosts = (costs: FixedCost[], from: string, to: string) =>
+  sumBy(
+    costs.filter((cost) => cost.date >= from && cost.date <= to),
+    (cost) => toNumber(cost.amount),
+  )
 
-/** 기간 합계: 매출·판매 개수 */
-export function rangeSum(S: AppState, y: number, m: number, from: number, to: number) {
-  let rev = 0,
-    cnt = 0
+/** year 년 month 월(0부터)의 from 일부터 to 일까지, 오늘 이전 날짜의 집계 */
+function monthDayStats(state: AppState, year: number, month: number, from: number, to: number) {
   const today = todayKey()
-  for (let d = from; d <= to; d++) {
-    const k = ds(y, m, d)
-    if (k > today) break
-    const st = dayStats(S, k)
-    rev += st.rev
-    cnt += st.cnt
+  const result: DayStats[] = []
+  for (let day = from; day <= to; day++) {
+    const date = dateKey(year, month, day)
+    if (date > today) break
+    result.push(dayStats(state, date))
   }
-  return { rev, cnt }
+  return result
 }
 
-/** 한 달 고정비: 그 달 입력분, 없으면 지난달 값을 그대로 씀 (est) */
-export function monthFixedOf(S: AppState, y: number, m: number) {
-  const f = (yy: number, mm: number) => {
-    const p = ds(yy, mm, 1).slice(0, 7)
-    return S.fixed.filter((x) => x.date.slice(0, 7) === p).reduce((a, x) => a + (+x.amount || 0), 0)
-  }
-  const v = f(y, m)
-  if (v) return { v, est: false }
-  const d = new Date(y, m - 1, 1),
-    pv = f(d.getFullYear(), d.getMonth())
-  return { v: pv, est: pv > 0 }
+/** 월 손익. 지출은 식자재 원가 + 채널 비용 + 고정비(낸 날 전액)이다. */
+export function monthSummary(state: AppState, year: number, month: number, upto: number | null) {
+  const lastDay = Math.min(upto || Infinity, daysInMonth(year, month))
+  const days = monthDayStats(state, year, month, 1, lastDay)
+  const revenue = sumBy(days, (day) => day.revenue)
+  const fixed = sumFixedCosts(state.fixed, dateKey(year, month, 1), dateKey(year, month, lastDay))
+  const spend = sumBy(days, (day) => day.cost) + sumBy(days, (day) => day.fee) + fixed
+  return { revenue, spend, profit: revenue - spend }
 }
 
-/* ---------- 지표 ---------- */
-export interface MxSum {
+export function rangeSummary(state: AppState, year: number, month: number, from: number, to: number) {
+  const days = monthDayStats(state, year, month, from, to)
+  return { revenue: sumBy(days, (day) => day.revenue), count: sumBy(days, (day) => day.count) }
+}
+
+/** 월 고정비. 아직 입력하지 않은 달은 지난달 금액으로 추정한다. */
+export function monthFixedCost(state: AppState, year: number, month: number) {
+  const totalOf = (first: Date) => {
+    const prefix = toDateKey(first).slice(0, 7)
+    return sumBy(
+      state.fixed.filter((cost) => cost.date.startsWith(prefix)),
+      (cost) => toNumber(cost.amount),
+    )
+  }
+  const current = totalOf(new Date(year, month, 1))
+  if (current) return { amount: current, isEstimated: false }
+  const previous = totalOf(new Date(year, month - 1, 1))
+  return { amount: previous, isEstimated: previous > 0 }
+}
+
+export interface PeriodSummary {
   gross: number
-  disc: number
-  ref: number
+  /** 순매출 */
   net: number
-  cogs: number
-  fee: number
-  gp: number
-  varc: number
-  /** 공헌이익률 */
-  cm: number
-  cnt: number
-  hall: number
-  fixed: number
-  fixEst: boolean
-  days: number
-  per: Record<string, number>
+  foodCost: number
+  channelFee: number
+  fixedCost: number
+  /** 고정비에 지난달 추정치가 섞였는지 */
+  isFixedEstimated: boolean
+  profit: number
+  /** 공헌이익률 = (순매출 − 원가 − 채널 비용) ÷ 순매출 */
+  contributionRate: number
+  count: number
+  hallCount: number
+  openDays: number
+}
+
+/**
+ * 기간 손익. dates 는 오름차순 날짜 목록이다.
+ * 고정비는 하루치로 나눠 더하고, paidFixedOnly 면 기간 안에 실제로 낸 금액만 더한다.
+ */
+export function summarizePeriod(state: AppState, dates: string[], paidFixedOnly = false): PeriodSummary {
+  const today = todayKey()
+  const pastDates = dates.filter((date) => date <= today)
+  const days = pastDates.map((date) => dayStats(state, date))
+  const gross = sumBy(days, (day) => day.gross)
+  const net = gross - sumBy(days, (day) => day.discount) - sumBy(days, (day) => day.refund)
+  const foodCost = sumBy(days, (day) => day.cost)
+  const fee = sumBy(days, (day) => day.fee)
+  const fixed = paidFixedOnly ? paidFixedCost(state, pastDates) : dailyFixedCost(state, pastDates)
+
+  return {
+    gross,
+    net,
+    foodCost,
+    channelFee: fee,
+    fixedCost: fixed.amount,
+    isFixedEstimated: fixed.isEstimated,
+    profit: net - foodCost - fee - fixed.amount,
+    contributionRate: net > 0 ? (net - foodCost - fee) / net : 0,
+    count: sumBy(days, (day) => day.count),
+    hallCount: sumBy(pastDates, (date) =>
+      sumBy(Object.values(state.sales[date] ?? {}), (byChannel) => toNumber(byChannel.hall)),
+    ),
+    openDays: pastDates.filter((date, i) => days[i].count > 0 || !isOffDay(state, date)).length,
+  }
+}
+
+const paidFixedCost = (state: AppState, dates: string[]) => ({
+  amount: dates.length ? sumFixedCosts(state.fixed, dates[0], dates[dates.length - 1]) : 0,
+  isEstimated: false,
+})
+
+function dailyFixedCost(state: AppState, dates: string[]) {
+  const costs = dates.map((date) => {
+    const [year, month] = date.split('-').map(Number)
+    const { amount, isEstimated } = monthFixedCost(state, year, month - 1)
+    return { amount: amount / daysInMonth(year, month - 1), isEstimated }
+  })
+  return { amount: sumBy(costs, (cost) => cost.amount), isEstimated: costs.some((cost) => cost.isEstimated) }
+}
+
+export interface MenuSales {
+  menu: Menu
+  count: number
   profit: number
 }
 
-/** 날짜 목록 → 지표 합계. cash=true면 고정비를 낸 날 전액으로 */
-export function mxSum(S: AppState, keys: string[], cash = false): MxSum {
+/** 기간 동안의 메뉴별 판매 개수와 이익, 이익이 큰 순서 */
+export function menuSales(state: AppState, dates: string[]): MenuSales[] {
   const today = todayKey()
-  let gross = 0,
-    disc = 0,
-    ref = 0,
-    cogs = 0,
-    fee = 0,
-    cnt = 0,
-    hall = 0,
-    fixed = 0,
-    fixEst = false,
-    days = 0
-  const per: Record<string, number> = {}
-  keys.forEach((k) => {
-    if (k > today) return
-    const st = dayStats(S, k),
-      day = S.sales[k] ?? {}
-    if (st.cnt || !isOffDay(S, k)) days++
-    gross += st.gross
-    cogs += st.cost
-    fee += st.fee
-    cnt += st.cnt
-    disc += st.disc
-    ref += st.ref
-    for (const mid in day) {
-      hall += +day[mid].hall || 0
-      const n = Object.values(day[mid]).reduce((s, v) => s + (+v || 0), 0)
-      if (n) per[mid] = (per[mid] || 0) + n
+  const totals = new Map<string, MenuSales>()
+  for (const date of dates.filter((key) => key <= today)) {
+    for (const { menu, count, profit } of dayStats(state, date).menus) {
+      const total = totals.get(menu.id) ?? { menu, count: 0, profit: 0 }
+      total.count += count
+      total.profit += profit
+      totals.set(menu.id, total)
     }
-    const [y, m] = k.split('-').map(Number),
-      mf = monthFixedOf(S, y, m - 1)
-    fixed += mf.v / dimOf(y, m - 1)
-    if (mf.est) fixEst = true
-  })
-  if (cash && keys.length) {
-    const a = keys[0],
-      b = keys[keys.length - 1] < today ? keys[keys.length - 1] : today
-    fixed = S.fixed.filter((f) => f.date >= a && f.date <= b).reduce((x, f) => x + (+f.amount || 0), 0)
-    fixEst = false
   }
-  const net = gross - disc - ref,
-    gp = net - cogs,
-    varc = cogs + fee,
-    cm = net > 0 ? (net - varc) / net : 0
-  return { gross, disc, ref, net, cogs, fee, gp, varc, cm, cnt, hall, fixed, fixEst, days, per, profit: net - cogs - fee - fixed }
+  return [...totals.values()].sort((a, b) => b.profit - a.profit)
 }
 
-export type Period = 'd' | 'w' | 'm'
+export type Period = 'day' | 'week' | 'month'
 
-/** 고른 기간과 그 전 기간(같은 길이) */
-export function mxRange(per: Period) {
-  const t = now(),
-    td = new Date(t.getFullYear(), t.getMonth(), t.getDate())
-  if (per === 'd') return { label: '오늘', cur: keysFrom(td, td), prev: keysFrom(addD(td, -1), addD(td, -1)), pl: '어제' }
-  if (per === 'w') {
-    const mon = addD(td, -((td.getDay() + 6) % 7))
-    return { label: '이번 주', cur: keysFrom(mon, td), prev: keysFrom(addD(mon, -7), addD(td, -7)), pl: '지난주 같은 기간' }
+export interface PeriodRange {
+  label: string
+  dates: string[]
+  previousLabel: string
+  previousDates: string[]
+}
+
+/** 선택한 기간(오늘까지)과 비교할 이전 기간 */
+export function periodRange(period: Period): PeriodRange {
+  const today = startOfToday()
+  if (period === 'day') {
+    return {
+      label: '오늘',
+      dates: [toDateKey(today)],
+      previousLabel: '지난주 같은 요일',
+      previousDates: [toDateKey(addDays(today, -7))],
+    }
   }
-  const f = new Date(td.getFullYear(), td.getMonth(), 1),
-    pf = new Date(td.getFullYear(), td.getMonth() - 1, 1),
-    pe = new Date(td.getFullYear(), td.getMonth() - 1, Math.min(td.getDate(), dimOf(pf.getFullYear(), pf.getMonth())))
-  return { label: '이번 달', cur: keysFrom(f, td), prev: keysFrom(pf, pe), pl: '지난달 같은 기간' }
-}
-
-export interface Bucket {
-  lbl: string
-  keys: string[]
-  future?: boolean
-  now?: boolean
-}
-/** 그래프 칸: 일=최근 7일, 주=이번 주 월~일, 월=최근 6개월 */
-export function mxBuckets(per: Period): Bucket[] {
-  const t = now(),
-    td = new Date(t.getFullYear(), t.getMonth(), t.getDate()),
-    today = todayKey()
-  if (per === 'm')
-    return [...Array(6)].map((_, i) => {
-      const s = new Date(td.getFullYear(), td.getMonth() - 5 + i, 1),
-        e = new Date(s.getFullYear(), s.getMonth() + 1, 0)
-      return { lbl: `${s.getMonth() + 1}월`, keys: keysFrom(s, e < td ? e : td), now: i === 5 }
-    })
-  const mon = addD(td, -((td.getDay() + 6) % 7))
-  const days = per === 'w' ? [...Array(7)].map((_, i) => addD(mon, i)) : [...Array(7)].map((_, i) => addD(td, i - 6))
-  const WDS = ['일', '월', '화', '수', '목', '금', '토']
-  return days.map((d) => {
-    const k = dk(d)
-    return { lbl: k === today ? '오늘' : WDS[d.getDay()], keys: [k], future: k > today, now: k === today }
-  })
-}
-
-/** 손익분기점(BEP) = 한 달 고정비 ÷ 공헌이익률 (최근 30일 실제 값) */
-export function bepInfo(S: AppState) {
-  const t = now(),
-    td = new Date(t.getFullYear(), t.getMonth(), t.getDate()),
-    s = mxSum(S, keysFrom(addD(td, -29), td)),
-    mf = monthFixedOf(S, td.getFullYear(), td.getMonth())
-  const cm = s.net > 0 ? s.cm : 0,
-    month = cm > 0 && mf.v > 0 ? mf.v / cm : null,
-    mtd = mxSum(S, keysFrom(new Date(td.getFullYear(), td.getMonth(), 1), td))
+  if (period === 'week') {
+    const monday = startOfWeek(today)
+    return {
+      label: '이번 주',
+      dates: dateKeysBetween(monday, today),
+      previousLabel: '지난주 같은 기간',
+      previousDates: dateKeysBetween(addDays(monday, -7), addDays(today, -7)),
+    }
+  }
+  const year = today.getFullYear()
+  const month = today.getMonth()
+  const previousEnd = Math.min(today.getDate(), daysInMonth(year, month - 1))
   return {
-    cm,
-    fixed: mf.v,
-    fixEst: mf.est,
-    month,
-    perDay: month ? month / dimOf(td.getFullYear(), td.getMonth()) : null,
-    mtd: mtd.net,
-    rate: month ? mtd.net / month : null,
+    label: '이번 달',
+    dates: dateKeysBetween(new Date(year, month, 1), today),
+    previousLabel: '지난달 같은 기간',
+    previousDates: dateKeysBetween(new Date(year, month - 1, 1), new Date(year, month - 1, previousEnd)),
   }
 }
 
-/** 시간대 비중(영업 시간 안에서). 시간별 판매 기록이 없어서 일반 식당 분포로 추정 */
-const HOUR_W: Record<number, number> = { 11: 8, 12: 16, 13: 12, 14: 5, 15: 3, 16: 3, 17: 7, 18: 13, 19: 14, 20: 10, 21: 5, 22: 3 }
-export function slotShare(S: AppState, a: number, b: number) {
-  const toH = (s: string) => +String(s || '0').split(':')[0],
-    o = toH(S.settings.open || '11:00'),
-    c = toH(S.settings.close || '21:30') || 24
-  const open = (h: number) => (c > o ? h >= o && h < c : h >= o || h < c)
-  let tot = 0,
-    in_ = 0
-  for (let h = 0; h < 24; h++) {
-    if (!open(h)) continue
-    const w = HOUR_W[h] || 1
-    tot += w
-    if (b > a ? h >= a && h < b : h >= a || h < b) in_ += w
+/** 손익분기점 매출 = 월 고정비 ÷ 최근 30일 공헌이익률. 계산할 수 없으면 target 이 null 이다. */
+export function breakEven(state: AppState) {
+  const today = startOfToday()
+  const { contributionRate } = summarizePeriod(state, dateKeysBetween(addDays(today, -29), today))
+  const fixed = monthFixedCost(state, today.getFullYear(), today.getMonth())
+  const target = contributionRate > 0 && fixed.amount > 0 ? fixed.amount / contributionRate : null
+  const { net } = summarizePeriod(state, periodRange('month').dates)
+  return {
+    contributionRate,
+    fixedCost: fixed.amount,
+    isFixedEstimated: fixed.isEstimated,
+    target,
+    /** 이번 달 매출이 손익분기점에 도달한 비율 */
+    progress: target ? net / target : 0,
   }
-  return tot ? in_ / tot : 0
 }
-export const tablesN = (S: AppState) => Math.max(1, +(S.settings.tables ?? 0) || 12)
-/** 회전율(하루 평균) = 시간대 홀 이용 건수 ÷ 테이블 수. 홀 이용 1건 = 홀 메뉴 2개로 가정 */
-export const turnOf = (S: AppState, s: MxSum, slot: [number, number]) =>
-  s.days ? ((s.hall / 2) * slotShare(S, slot[0], slot[1])) / tablesN(S) / s.days : 0
-/** 객단가 = 순매출 ÷ 방문 고객 수. 고객 수 = 판매 메뉴 수로 가정 */
-export const aovOf = (s: MxSum) => (s.cnt ? s.net / s.cnt : 0)
 
-/* ---------- 영업 상태 ---------- */
-export function bizStatus(S: AppState) {
-  const o = S.settings.open || '11:00',
-    c = S.settings.close || '21:30',
-    n = now(),
-    hm = n.getHours() * 60 + n.getMinutes()
-  const toM = (t: string) => {
-      const [h, m] = t.split(':').map(Number)
-      return h * 60 + m
-    },
-    om = toM(o),
-    cm = toM(c)
-  const open = cm > om ? hm >= om && hm < cm : hm >= om || hm < cm
-  const fmtLeft = (v: number) => (v >= 60 ? `${Math.floor(v / 60)}시간${v % 60 ? ' ' + (v % 60) + '분' : ''}` : `${v}분`)
-  if (open) return { on: true, label: '영업 중', sub: `마감까지 ${fmtLeft((cm - hm + 1440) % 1440)}` }
-  const toOpen = (om - hm + 1440) % 1440
-  return hm < om && cm > om
-    ? { on: false, label: '영업 전', sub: `${fmtLeft(toOpen)} 뒤 문 열어요` }
-    : { on: false, label: '영업 끝', sub: '오늘 판매를 정리해 보세요' }
+/** 한 달의 영업일 수(total)와 오늘까지 지난 영업일 수(elapsed) */
+export function countOpenDays(state: AppState, year: number, month: number) {
+  const today = todayKey()
+  const dates = Array.from({ length: daysInMonth(year, month) }, (_, i) => dateKey(year, month, i + 1))
+  const openDates = dates.filter((date) => (date <= today ? isOpenDay(state, date) : !isOffDay(state, date)))
+  return { total: openDates.length, elapsed: openDates.filter((date) => date <= today).length }
 }
+
+/** 하루 평균 테이블 회전율 (추정) */
+export function tableTurnover(state: AppState, summary: PeriodSummary) {
+  if (!summary.openDays) return 0
+  const tables = Math.max(1, toNumber(state.settings.tables) || DEFAULT_TABLE_COUNT)
+  return summary.hallCount / MENUS_PER_TABLE_VISIT / tables / summary.openDays
+}
+
+/** 객단가. 손님 수 기록이 없어 판매한 메뉴 수를 손님 수로 본다. */
+export const averageOrderValue = (summary: PeriodSummary) => (summary.count ? summary.net / summary.count : 0)

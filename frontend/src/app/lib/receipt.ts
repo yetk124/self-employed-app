@@ -1,13 +1,20 @@
 /**
- * 영수증 → 식자재 단가.
- * 서버가 있으면 POST /api/receipts/parse (OCR + LLM 구조화 + RAG 매칭)가 품목과 후보를 줘요.
- * 서버가 없을 때(체험 모드)는 붙여넣은 글자를 여기 규칙으로 읽어요.
+ * 영수증 품목을 식자재 단가에 반영하는 로직.
+ * 서버에 연결되면 인식과 매칭은 POST /receipts/parse 가 하고, 체험 모드에서는 붙여넣은 글자를 여기서 읽는다.
  */
 import { UNITS } from '../data/templates'
-import type { AppState, Ingredient, Menu } from '../types'
-import { D0, ingHist, menuCost, menuCostAt, pushHist, syncIng, unitPrice, unitPriceAt } from './calc'
+import type { AppState, Ingredient, Menu, ReceiptLine } from '../types'
+import {
+  HISTORY_START,
+  ingredientHistory,
+  menuCost,
+  menuCostAt,
+  addHistory,
+  syncCurrentPrice,
+  unitPriceAt,
+} from './calc'
 import { todayKey } from './date'
-import { pad, uid } from './format'
+import { pad, createId } from './format'
 
 export const SAMPLE_RECEIPT = `행복식자재마트
 2026-10-20 07:42
@@ -20,189 +27,228 @@ export const SAMPLE_RECEIPT = `행복식자재마트
 부가세 4,036
 카드승인 44,400`
 
-export interface Parsed {
+export interface ParsedReceipt {
   date: string
   store: string
   total: number
-  items: { name: string; qty: number; unit: string; amount: number; match?: string }[]
+  items: (ReceiptLine & { match?: string })[]
 }
 
-const SKIP = /합계|총액|총\s?금액|부가세|과세|면세|카드|승인|거스름|받은|현금|포인트|할인|사업자|대표|전화|tel|주소|영수증|단말기|일시|번호|매출/i
+const DATE_PATTERN = /(20\d{2})\s*[.\-/년]\s*(\d{1,2})\s*[.\-/월]\s*(\d{1,2})/
+const TOTAL_PATTERN = /합계|총액|총\s?금액/
+const NON_ITEM_PATTERN =
+  /합계|총액|총\s?금액|부가세|과세|면세|카드|승인|거스름|받은|현금|포인트|할인|사업자|대표|전화|tel|주소|영수증|단말기|일시|번호|매출/i
+const AMOUNT_PATTERN = /(\d{1,3}(?:,\d{3})+|\d{3,})\s*원?\s*$/
+/** 양파 3kg x2 */
+const MULTIPLIER_PATTERN = /[x×*]\s*(\d+)\s*$/i
+/** 양파 3kg / 양파 3kg 2 */
+const QUANTITY_PATTERN = /(\d+(?:\.\d+)?)\s*(kg|g|ml|l|리터|개|ea|구|봉|팩|모|장|단)(?:\s+(\d{1,3}))?\s*$/i
+/** 양파 2,300 3 (단가, 수량) */
+const PRICE_AND_COUNT_PATTERN = /(?:\d{1,3}(?:,\d{3})+|\d+)\s+(\d{1,3})$/
+const MAX_STORE_NAME_LENGTH = 24
 
-export function parseReceipt(text: string): Parsed {
-  const lines = String(text)
-    .split(/\r?\n/)
-    .map((l) => l.replace(/\s+/g, ' ').trim())
-    .filter(Boolean)
-  let date = '',
-    store = '',
-    total = 0
-  const items: Parsed['items'] = []
-  const dm = text.match(/(20\d{2})\s*[.\-/년]\s*(\d{1,2})\s*[.\-/월]\s*(\d{1,2})/)
-  if (dm) date = `${dm[1]}-${pad(dm[2])}-${pad(dm[3])}`
-  for (const l of lines) {
-    const am = l.match(/(\d{1,3}(?:,\d{3})+|\d{3,})\s*원?\s*$/)
-    if (/합계|총액|총\s?금액/.test(l) && am) {
-      total = +am[1].replace(/,/g, '')
-      continue
-    }
-    if (!store && !/\d{3,}/.test(l.replace(/,/g, '')) && l.length <= 24) {
-      store = l
-      continue
-    }
-    if (SKIP.test(l) || !am) continue
-    const amount = +am[1].replace(/,/g, '')
-    let rest = l.slice(0, am.index).trim(),
-      mult = 1,
-      qty = 1,
-      unit = '개'
-    const mx = rest.match(/[x×*]\s*(\d+)\s*$/i)
-    if (mx) {
-      mult = +mx[1]
-      rest = rest.slice(0, mx.index).trim()
-    }
-    const qm = rest.match(/(\d+(?:\.\d+)?)\s*(kg|g|ml|l|리터|개|ea|구|봉|팩|모|장|단)(?:\s+(\d{1,3}))?\s*$/i)
-    if (qm) {
-      qty = +qm[1]
-      unit = qm[2].toLowerCase()
-      if (qm[3]) mult *= +qm[3]
-      rest = rest.slice(0, qm.index).trim()
-    } else {
-      const tl = rest.match(/(?:\d{1,3}(?:,\d{3})+|\d+)\s+(\d{1,3})$/)
-      if (tl) {
-        mult = +tl[1]
-        rest = rest.slice(0, tl.index).trim()
-      }
-    }
-    if (unit === 'kg') {
-      qty *= 1000
-      unit = 'g'
-    }
-    if (unit === 'l' || unit === '리터') {
-      qty *= 1000
-      unit = 'ml'
-    }
-    if (unit === 'ea' || unit === '구') unit = '개'
-    qty = Math.round(qty * mult * 100) / 100
-    const name = rest
-      .replace(/^[\d\s.*#-]+/, '')
-      .replace(/[^\p{L}\p{N}\s()·]/gu, '')
-      .trim()
-    if (name && amount > 0) items.push({ name, qty, unit, amount })
+const UNIT_CONVERSIONS: Record<string, { unit: string; factor: number }> = {
+  kg: { unit: 'g', factor: 1000 },
+  l: { unit: 'ml', factor: 1000 },
+  리터: { unit: 'ml', factor: 1000 },
+  ea: { unit: '개', factor: 1 },
+  구: { unit: '개', factor: 1 },
+}
+
+const parseAmount = (text: string) => Number(text.replace(/,/g, ''))
+
+function parseItemLine(text: string, amount: number): ReceiptLine | null {
+  let rest = text.trim()
+  /** 줄 끝에서 찾은 부분을 떼어 낸다. */
+  const takeFromEnd = (pattern: RegExp) => {
+    const match = rest.match(pattern)
+    if (match) rest = rest.slice(0, match.index).trim()
+    return match
   }
-  return { date, store, total, items }
+
+  let qty = 1
+  let unit = '개'
+  let count = Number(takeFromEnd(MULTIPLIER_PATTERN)?.[1] ?? 1)
+  const quantity = takeFromEnd(QUANTITY_PATTERN)
+  if (quantity) {
+    qty = Number(quantity[1])
+    unit = quantity[2].toLowerCase()
+    count *= Number(quantity[3] ?? 1)
+  } else {
+    const priceAndCount = takeFromEnd(PRICE_AND_COUNT_PATTERN)
+    if (priceAndCount) count = Number(priceAndCount[1])
+  }
+
+  const conversion = UNIT_CONVERSIONS[unit] ?? { unit, factor: 1 }
+  const name = rest
+    .replace(/^[\d\s.*#-]+/, '')
+    .replace(/[^\p{L}\p{N}\s()·]/gu, '')
+    .trim()
+  if (!name || amount <= 0) return null
+  return { name, qty: Math.round(qty * conversion.factor * count * 100) / 100, unit: conversion.unit, amount }
 }
 
-const norm = (s: string) => String(s).replace(/\s|\(.*?\)/g, '').toLowerCase()
+export function parseReceipt(text: string): ParsedReceipt {
+  const result: ParsedReceipt = { date: '', store: '', total: 0, items: [] }
+  const date = text.match(DATE_PATTERN)
+  if (date) result.date = `${date[1]}-${pad(date[2])}-${pad(date[3])}`
 
-/** 이름으로 기존 식자재 찾기 (체험 모드용 단순 비교. 서버에선 RAG 벡터 검색) */
-export function matchIng(S: Pick<AppState, 'ings'>, name: string): string {
-  const n = norm(name)
-  if (!n) return 'new'
-  const g =
-    S.ings.find((x) => norm(x.name) === n) ?? S.ings.find((x) => n.includes(norm(x.name)) || norm(x.name).includes(n))
-  return g ? g.id : 'new'
+  const lines = text
+    .split(/\r?\n/)
+    .map((line) => line.replace(/\s+/g, ' ').trim())
+    .filter(Boolean)
+  for (const line of lines) {
+    const amount = line.match(AMOUNT_PATTERN)
+    if (amount && TOTAL_PATTERN.test(line)) {
+      result.total = parseAmount(amount[1])
+      continue
+    }
+    const hasLongNumber = /\d{3,}/.test(line.replace(/,/g, ''))
+    if (!result.store && !hasLongNumber && line.length <= MAX_STORE_NAME_LENGTH) {
+      result.store = line
+      continue
+    }
+    if (!amount || NON_ITEM_PATTERN.test(line)) continue
+    const item = parseItemLine(line.slice(0, amount.index), parseAmount(amount[1]))
+    if (item) result.items.push(item)
+  }
+  return result
 }
 
-/** 확인 화면의 품목 한 줄. o = 처음 읽어 온 값 (고친 칸 표시·정확도 계산용) */
-export interface RcItem {
-  /** 화면 목록용 고유 키 */
+const normalizeName = (name: string) => name.replace(/\s|\(.*?\)/g, '').toLowerCase()
+
+/** 이름이 같은 식자재, 없으면 한쪽 이름이 다른 쪽을 포함하는 식자재의 id */
+export function matchIngredient(state: Pick<AppState, 'ings'>, name: string): string {
+  const target = normalizeName(name)
+  if (!target) return 'new'
+  const candidates = state.ings.map((ingredient) => ({ id: ingredient.id, name: normalizeName(ingredient.name) }))
+  const match =
+    candidates.find((candidate) => candidate.name === target) ??
+    candidates.find((candidate) => target.includes(candidate.name) || candidate.name.includes(target))
+  return match?.id ?? 'new'
+}
+
+/** 확인 화면의 품목 한 줄 */
+export interface ReceiptItem extends ReceiptLine {
+  /** 목록 렌더링용 키 */
   key: string
-  name: string
-  qty: number
-  unit: string
-  amount: number
   /** 식자재 id | 'new' | 'skip' */
   match: string
-  o: { name: string; qty: number | string; unit: string; amount: number | string }
+  /** 처음 인식한 값. 고친 칸 표시와 인식 정확도 계산에 쓴다. */
+  original: { name: string; qty: number | string; unit: string; amount: number | string }
 }
 
-export function toItems(S: AppState, p: Parsed): RcItem[] {
-  return p.items.map((it) => {
-    const x = { name: it.name, qty: +it.qty || 0, unit: UNITS.includes(it.unit) ? it.unit : '개', amount: +it.amount || 0 }
-    return { ...x, key: uid(), match: it.match ?? matchIng(S, x.name), o: { ...x } }
+export function toReceiptItems(state: AppState, parsed: ParsedReceipt): ReceiptItem[] {
+  return parsed.items.map(({ name, qty, unit, amount, match }) => {
+    const line = {
+      name,
+      qty: Number(qty) || 0,
+      unit: UNITS.includes(unit) ? unit : '개',
+      amount: Number(amount) || 0,
+    }
+    return { ...line, key: createId(), match: match ?? matchIngredient(state, name), original: { ...line } }
   })
 }
 
-export interface Plan {
-  upd: { it: RcItem; g: Ingredient; old: number; nu: number }[]
-  add: RcItem[]
-  skip: RcItem[]
-  mism: { it: RcItem; g: Ingredient }[]
-  menus: { m: Menu; b: number; a: number }[]
-  /** 지난 날짜 영수증이면 바뀌는 장부 */
-  past: { days: number; delta: number; first: string; last: string } | null
-  ings: Ingredient[]
+export interface ReceiptPlan {
+  /** 단가가 바뀌는 식자재 */
+  updated: { item: ReceiptItem; ingredient: Ingredient; before: number; after: number }[]
+  /** 새로 추가할 식자재 */
+  added: ReceiptItem[]
+  skipped: ReceiptItem[]
+  /** 단위가 달라 반영할 수 없는 품목 */
+  unitMismatched: { item: ReceiptItem; ingredient: Ingredient }[]
+  /** 원가가 바뀌는 메뉴 */
+  affectedMenus: { menu: Menu; before: number; after: number }[]
+  pastImpact: PastImpact | null
+  /** 반영 후 식자재 목록 */
+  ingredients: Ingredient[]
 }
 
-/** 저장 전 확인: 바뀌는 단가, 새 식자재, 원가가 바뀌는 메뉴, 지난 장부 변화 */
-export function rcPlan(S: AppState, items: RcItem[], date: string): Plan {
-  const ings = S.ings.map((g) => ({ ...g, hist: ingHist(g) }))
-  const P: Plan = { upd: [], add: [], skip: [], mism: [], menus: [], past: null, ings }
-  for (const it of items) {
-    if (it.match === 'skip' || !it.name.trim() || !(+it.qty > 0) || !(+it.amount > 0)) {
-      P.skip.push(it)
-      continue
-    }
-    const g = it.match === 'new' ? null : ings.find((x) => x.id === it.match)
-    if (!g) {
-      P.add.push(it)
-      continue
-    }
-    if (g.unit !== it.unit) {
-      P.mism.push({ it, g })
-      continue
-    }
-    const old = unitPriceAt(g, date)
-    pushHist(g.hist!, { from: date, buyPrice: +it.amount, buyQty: +it.qty })
-    syncIng(g)
-    P.upd.push({ it, g, old, nu: +it.amount / +it.qty })
+/** 지난 날짜 영수증을 저장할 때 달라지는 장부 이익 */
+interface PastImpact {
+  days: number
+  delta: number
+  first: string
+  last: string
+}
+
+/** 영수증을 저장하면 바뀌는 내용을 미리 계산한다. state 는 고치지 않는다. */
+export function planReceipt(state: AppState, items: ReceiptItem[], date: string): ReceiptPlan {
+  const ingredients = state.ings.map((ingredient) => ({ ...ingredient, hist: ingredientHistory(ingredient) }))
+  const plan: ReceiptPlan = {
+    updated: [],
+    added: [],
+    skipped: [],
+    unitMismatched: [],
+    affectedMenus: [],
+    pastImpact: null,
+    ingredients,
   }
-  P.add.forEach((it) =>
-    ings.push({
-      id: uid(),
-      name: it.name.trim(),
-      unit: it.unit as Ingredient['unit'],
-      buyPrice: +it.amount,
-      buyQty: +it.qty,
-      hist: [{ from: D0, buyPrice: +it.amount, buyQty: +it.qty }],
-    }),
-  )
+
+  for (const item of items) {
+    const buyPrice = Number(item.amount)
+    const buyQty = Number(item.qty)
+    if (item.match === 'skip' || !item.name.trim() || !(buyQty > 0) || !(buyPrice > 0)) {
+      plan.skipped.push(item)
+      continue
+    }
+    const ingredient = ingredients.find(({ id }) => id === item.match)
+    if (!ingredient) {
+      plan.added.push(item)
+      continue
+    }
+    if (ingredient.unit !== item.unit) {
+      plan.unitMismatched.push({ item, ingredient })
+      continue
+    }
+    const before = unitPriceAt(ingredient, date)
+    addHistory(ingredient.hist, { from: date, buyPrice, buyQty })
+    syncCurrentPrice(ingredient)
+    plan.updated.push({ item, ingredient, before, after: buyPrice / buyQty })
+  }
+
+  for (const item of plan.added) {
+    const price = { buyPrice: Number(item.amount), buyQty: Number(item.qty) }
+    ingredients.push({
+      id: createId(),
+      name: item.name.trim(),
+      unit: item.unit as Ingredient['unit'],
+      ...price,
+      hist: [{ from: HISTORY_START, ...price }],
+    })
+  }
+
+  if (plan.updated.length) plan.pastImpact = calcPastImpact(state, ingredients, date)
+  plan.affectedMenus = state.menus
+    .map((menu) => ({ menu, before: menuCost(state, menu), after: menuCost({ ings: ingredients }, menu) }))
+    .filter(({ before, after }) => Math.round(after) !== Math.round(before))
+  return plan
+}
+
+function calcPastImpact(state: AppState, nextIngredients: Ingredient[], from: string): PastImpact | null {
   const today = todayKey()
-  if (date < today && P.upd.length) {
-    let days = 0,
-      delta = 0,
-      first = '',
-      last = ''
-    Object.keys(S.sales)
-      .filter((k) => k >= date && k < today)
-      .sort()
-      .forEach((k) => {
-        let dd = 0
-        const day = S.sales[k]
-        for (const mid in day) {
-          const m = S.menus.find((x) => x.id === mid)
-          if (!m) continue
-          const n = Object.values(day[mid]).reduce((a, v) => a + (+v || 0), 0)
-          if (!n) continue
-          dd += (menuCostAt(S, m, k) - menuCostAt(S, m, k, ings)) * n
-        }
-        if (Math.round(dd)) {
-          days++
-          delta += dd
-          first ||= k
-          last = k
-        }
-      })
-    if (days) P.past = { days, delta, first, last }
+  const changes = Object.keys(state.sales)
+    .filter((date) => date >= from && date < today)
+    .sort()
+    .map((date) => ({ date, delta: calcProfitChange(state, nextIngredients, date) }))
+    .filter(({ delta }) => Math.round(delta))
+  if (!changes.length) return null
+  return {
+    days: changes.length,
+    delta: changes.reduce((sum, change) => sum + change.delta, 0),
+    first: changes[0].date,
+    last: changes[changes.length - 1].date,
   }
-  S.menus.forEach((m) => {
-    const b = menuCost(S, m),
-      a = menuCost({ ings }, m)
-    if (Math.round(a) !== Math.round(b)) P.menus.push({ m, b, a })
-  })
-  return P
 }
 
-/** 품목별 안내 문장에 쓰는 지금 단가 */
-export const nowUnit = (g: Ingredient) => unitPrice(g)
+function calcProfitChange(state: AppState, nextIngredients: Ingredient[], date: string) {
+  let change = 0
+  for (const [menuId, byChannel] of Object.entries(state.sales[date])) {
+    const menu = state.menus.find(({ id }) => id === menuId)
+    if (!menu) continue
+    const count = Object.values(byChannel).reduce((sum, qty) => sum + (Number(qty) || 0), 0)
+    change += (menuCostAt(state, menu, date) - menuCostAt(state, menu, date, nextIngredients)) * count
+  }
+  return change
+}

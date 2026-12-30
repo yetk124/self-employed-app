@@ -1,41 +1,42 @@
-/** 사진 줄이기 (메뉴·식자재 썸네일, 영수증 업로드) */
+const THUMBNAIL_SIZE = 240
+const RECEIPT_MAX_SIDE = 1600
 
 function loadImage(file: File): Promise<HTMLImageElement> {
-  return new Promise((res, rej) => {
-    const fr = new FileReader()
-    fr.onerror = rej
-    fr.onload = () => {
-      const im = new Image()
-      im.onerror = rej
-      im.onload = () => res(im)
-      im.src = String(fr.result)
-    }
-    fr.readAsDataURL(file)
-  })
+  const url = URL.createObjectURL(file)
+  return new Promise<HTMLImageElement>((resolve, reject) => {
+    const image = new Image()
+    image.onload = () => resolve(image)
+    image.onerror = () => reject(new Error('사진을 열지 못했어요.'))
+    image.src = url
+  }).finally(() => URL.revokeObjectURL(url))
 }
 
-/** 240×240 정사각 썸네일 (data URL). 서버가 생기면 Supabase Storage에 올리고 주소만 저장 */
-export async function readPhoto(file: File) {
-  const im = await loadImage(file)
-  const S2 = 240,
-    c = document.createElement('canvas')
-  c.width = c.height = S2
-  const k = Math.max(S2 / im.width, S2 / im.height),
-    w = im.width * k,
-    h = im.height * k
-  c.getContext('2d')!.drawImage(im, (S2 - w) / 2, (S2 - h) / 2, w, h)
-  return c.toDataURL('image/jpeg', 0.8)
+function createCanvas(width: number, height: number) {
+  const canvas = document.createElement('canvas')
+  canvas.width = width
+  canvas.height = height
+  return { canvas, context: canvas.getContext('2d')! }
 }
 
-/** 영수증 사진: 긴 변 1600px 로 줄여서 서버로 보냄 */
-export async function shrink(file: File): Promise<{ blob: Blob; url: string }> {
-  const im = await loadImage(file)
-  const k = Math.min(1, 1600 / Math.max(im.width, im.height)),
-    c = document.createElement('canvas')
-  c.width = im.width * k
-  c.height = im.height * k
-  c.getContext('2d')!.drawImage(im, 0, 0, c.width, c.height)
-  return new Promise((res, rej) =>
-    c.toBlob((b) => (b ? res({ blob: b, url: c.toDataURL('image/jpeg', 0.7) }) : rej(new Error('사진을 줄이지 못했어요.'))), 'image/jpeg', 0.85),
-  )
+/** 가운데를 기준으로 자른 정사각형 썸네일(data URL) */
+export async function createThumbnail(file: File) {
+  const image = await loadImage(file)
+  const { canvas, context } = createCanvas(THUMBNAIL_SIZE, THUMBNAIL_SIZE)
+  const scale = Math.max(THUMBNAIL_SIZE / image.width, THUMBNAIL_SIZE / image.height)
+  const width = image.width * scale
+  const height = image.height * scale
+  context.drawImage(image, (THUMBNAIL_SIZE - width) / 2, (THUMBNAIL_SIZE - height) / 2, width, height)
+  return canvas.toDataURL('image/jpeg', 0.8)
+}
+
+/** 영수증 사진을 업로드용으로 줄인다. blob 은 전송, url 은 미리보기에 쓴다. */
+export async function resizeForUpload(file: File): Promise<{ blob: Blob; url: string }> {
+  const image = await loadImage(file)
+  const scale = Math.min(1, RECEIPT_MAX_SIDE / Math.max(image.width, image.height))
+  const { canvas, context } = createCanvas(image.width * scale, image.height * scale)
+  context.drawImage(image, 0, 0, canvas.width, canvas.height)
+
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.85))
+  if (!blob) throw new Error('사진을 줄이지 못했어요.')
+  return { blob, url: canvas.toDataURL('image/jpeg', 0.7) }
 }

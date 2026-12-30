@@ -1,105 +1,97 @@
 /**
- * 로그인·가입 (카카오 · 구글 · 이메일).
- * 실제 로그인은 FastAPI가 아니라 프론트 → Supabase Auth 로 직접 해요.
- * Supabase 대시보드 → Authentication → Providers 에서 Kakao·Google·Email 을 켜야 해요.
+ * 로그인·가입. 프론트에서 Supabase Auth 를 직접 호출하고, 키가 없으면 체험 모드로 동작한다.
+ * 카카오·구글·이메일은 Supabase 대시보드의 Authentication > Providers 에서 켜야 한다.
  */
+import type { User as SupabaseUser } from '@supabase/supabase-js'
 import type { Provider, User } from '../types'
-import { AUTH_MOCK, sbClient } from './supabase'
+import { addMockUser, isValidMockUser } from './mockUsers'
+import { IS_MOCK_AUTH, getSupabase } from './supabase'
 
-export const PROV: Record<Provider, string> = { kakao: '카카오', google: '구글', email: '이메일' }
+export { IS_MOCK_AUTH }
 
+export const PROVIDER_LABELS: Record<Provider, string> = { kakao: '카카오', google: '구글', email: '이메일' }
+
+/** confirm 은 메일 인증이 필요하다는 뜻, null 은 외부 로그인 화면으로 이동했다는 뜻 */
 export type SignResult = { user: User; isNew: boolean } | { confirm: true } | null
 
-const sha = async (t: string) => {
-  try {
-    const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t))
-    return [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('')
-  } catch {
-    return 'x' + t.length
+const INVALID_CREDENTIALS = '이메일 또는 비밀번호가 맞지 않아요.'
+const MOCK_EMAILS = { kakao: 'kakao_user@kakao.com', google: 'owner@gmail.com' }
+
+export const isValidEmail = (value: string) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(value)
+export const isValidPassword = (value: string) => value.length >= 8 && /[A-Za-z]/.test(value) && /\d/.test(value)
+
+const redirectUrl = () => location.origin + location.pathname
+const nameFromEmail = (email: string) => email.split('@')[0]
+const toEmailUser = (email: string): User => ({ provider: 'email', email, name: nameFromEmail(email) })
+
+function toUser({ email = '', app_metadata, user_metadata }: SupabaseUser): User {
+  return {
+    provider: (app_metadata?.provider as Provider) || 'email',
+    email,
+    name: user_metadata?.name || user_metadata?.full_name || nameFromEmail(email),
   }
 }
-type MockUsers = Record<string, { pw: string; marketing: boolean; at: number }>
-const mockUsers = (): MockUsers => {
-  try {
-    return JSON.parse(localStorage.getItem('domain.mockUsers') || '{}') as MockUsers
-  } catch {
-    return {}
+
+async function signInWithOAuth(provider: 'kakao' | 'google', onboarded: boolean): Promise<SignResult> {
+  if (IS_MOCK_AUTH) {
+    return {
+      user: { provider, email: MOCK_EMAILS[provider], name: `${PROVIDER_LABELS[provider]} 사장님` },
+      isNew: !onboarded,
+    }
   }
+  const { auth } = await getSupabase()
+  const { error } = await auth.signInWithOAuth({ provider, options: { redirectTo: redirectUrl() } })
+  if (error) throw new Error(error.message)
+  return null
 }
-const saveMockUsers = (u: MockUsers) => {
-  try {
-    localStorage.setItem('domain.mockUsers', JSON.stringify(u))
-  } catch {
-    /* 무시 */
+
+async function signUp(email: string, password: string, marketing: boolean): Promise<SignResult> {
+  if (IS_MOCK_AUTH) {
+    await addMockUser(email, password, marketing)
+    return { user: toEmailUser(email), isNew: true }
   }
-}
-const back = () => location.origin + location.pathname
-
-export const emailOk = (v: string) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)
-export const pwOk = (v: string) => v.length >= 8 && /[A-Za-z]/.test(v) && /\d/.test(v)
-
-export const Auth = {
-  /** 체험 모드면 바로 로그인, 아니면 카카오·구글 화면으로 이동 (null) */
-  async oauth(provider: 'kakao' | 'google', onboarded: boolean): Promise<SignResult> {
-    if (AUTH_MOCK)
-      return {
-        user: { provider, email: provider === 'kakao' ? 'kakao_user@kakao.com' : 'owner@gmail.com', name: PROV[provider] + ' 사장님' },
-        isNew: !onboarded,
-      }
-    const c = await sbClient()
-    const { error } = await c.auth.signInWithOAuth({ provider, options: { redirectTo: back() } })
-    if (error) throw new Error(error.message)
-    return null
-  },
-  async signUp(email: string, pw: string, marketing: boolean): Promise<SignResult> {
-    if (AUTH_MOCK) {
-      const u = mockUsers()
-      if (u[email]) throw new Error('이미 가입한 이메일이에요. 로그인해 주세요.')
-      u[email] = { pw: await sha(pw), marketing, at: Date.now() }
-      saveMockUsers(u)
-      return { user: { provider: 'email', email, name: email.split('@')[0] }, isNew: true }
-    }
-    const c = await sbClient()
-    const { data, error } = await c.auth.signUp({ email, password: pw, options: { data: { marketing }, emailRedirectTo: back() } })
-    if (error) throw new Error(error.message)
-    return data.session ? { user: { provider: 'email', email, name: email.split('@')[0] }, isNew: true } : { confirm: true }
-  },
-  async signIn(email: string, pw: string): Promise<SignResult> {
-    if (AUTH_MOCK) {
-      const u = mockUsers()[email]
-      if (!u || u.pw !== (await sha(pw))) throw new Error('이메일 또는 비밀번호가 맞지 않아요.')
-      return { user: { provider: 'email', email, name: email.split('@')[0] }, isNew: false }
-    }
-    const c = await sbClient()
-    const { error } = await c.auth.signInWithPassword({ email, password: pw })
-    if (error) throw new Error('이메일 또는 비밀번호가 맞지 않아요.')
-    return { user: { provider: 'email', email, name: email.split('@')[0] }, isNew: false }
-  },
-  async reset(email: string) {
-    if (AUTH_MOCK) return
-    const c = await sbClient()
-    const { error } = await c.auth.resetPasswordForEmail(email, { redirectTo: back() })
-    if (error) throw new Error(error.message)
-  },
-  async signOut() {
-    if (!AUTH_MOCK) {
-      const c = await sbClient()
-      await c.auth.signOut()
-    }
-  },
-  /** 카카오·구글에서 돌아왔을 때 로그인 상태 받기 */
-  async onSession(cb: (u: User) => void) {
-    if (AUTH_MOCK) return () => {}
-    const c = await sbClient()
-    const { data } = c.auth.onAuthStateChange((_ev, session) => {
-      const u = session?.user
-      if (!u) return
-      const pv = (u.app_metadata?.provider as Provider) || 'email'
-      const meta = u.user_metadata as { name?: string; full_name?: string } | undefined
-      cb({ provider: pv, email: u.email || '', name: meta?.name || meta?.full_name || (u.email || '').split('@')[0] })
-    })
-    return () => data.subscription.unsubscribe()
-  },
+  const { auth } = await getSupabase()
+  const { data, error } = await auth.signUp({
+    email,
+    password,
+    options: { data: { marketing }, emailRedirectTo: redirectUrl() },
+  })
+  if (error) throw new Error(error.message)
+  return data.session ? { user: toEmailUser(email), isNew: true } : { confirm: true }
 }
 
-export { AUTH_MOCK }
+async function signIn(email: string, password: string): Promise<SignResult> {
+  if (IS_MOCK_AUTH) {
+    if (!(await isValidMockUser(email, password))) throw new Error(INVALID_CREDENTIALS)
+    return { user: toEmailUser(email), isNew: false }
+  }
+  const { auth } = await getSupabase()
+  const { error } = await auth.signInWithPassword({ email, password })
+  if (error) throw new Error(INVALID_CREDENTIALS)
+  return { user: toEmailUser(email), isNew: false }
+}
+
+async function resetPassword(email: string) {
+  if (IS_MOCK_AUTH) return
+  const { auth } = await getSupabase()
+  const { error } = await auth.resetPasswordForEmail(email, { redirectTo: redirectUrl() })
+  if (error) throw new Error(error.message)
+}
+
+async function signOut() {
+  if (IS_MOCK_AUTH) return
+  const { auth } = await getSupabase()
+  await auth.signOut()
+}
+
+/** 외부 로그인에서 돌아왔거나 세션이 바뀌면 callback 을 호출한다. 구독 해제 함수를 돌려준다. */
+async function onSession(callback: (user: User) => void) {
+  if (IS_MOCK_AUTH) return () => {}
+  const { auth } = await getSupabase()
+  const { data } = auth.onAuthStateChange((_event, session) => {
+    if (session) callback(toUser(session.user))
+  })
+  return () => data.subscription.unsubscribe()
+}
+
+export const authApi = { oauth: signInWithOAuth, signUp, signIn, reset: resetPassword, signOut, onSession }

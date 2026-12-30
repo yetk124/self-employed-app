@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { seed } from './seed'
-import { parseReceipt, rcPlan, SAMPLE_RECEIPT, toItems } from './receipt'
+import { createFromTemplate } from './seed'
+import { parseReceipt, planReceipt, SAMPLE_RECEIPT, toReceiptItems } from './receipt'
 
 describe('parseReceipt', () => {
   const parsed = parseReceipt(SAMPLE_RECEIPT)
@@ -16,13 +16,13 @@ describe('parseReceipt', () => {
   })
 })
 
-describe('rcPlan', () => {
+describe('planReceipt', () => {
   it('기존 식자재는 단가를 갱신하고 없는 식자재는 추가한다', () => {
-    const state = seed('hansik')
-    const plan = rcPlan(state, toItems(state, parseReceipt(SAMPLE_RECEIPT)), '2026-10-20')
+    const state = createFromTemplate('hansik')
+    const plan = planReceipt(state, toReceiptItems(state, parseReceipt(SAMPLE_RECEIPT)), '2026-10-20')
 
-    expect(plan.upd.map((u) => u.g.name)).toEqual(['양파', '대파', '돼지고기 앞다리', '두부'])
-    expect(plan.add.map((item) => item.name)).toEqual(['깐마늘'])
-    expect(plan.menus.length).toBeGreaterThan(0)
+    expect(plan.updated.map((u) => u.ingredient.name)).toEqual(['양파', '대파', '돼지고기 앞다리', '두부'])
+    expect(plan.added.map((item) => item.name)).toEqual(['깐마늘'])
+    expect(plan.affectedMenus.length).toBeGreaterThan(0)
   })
 })

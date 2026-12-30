@@ -1,101 +1,123 @@
-/**
- * 화면 확인용 예시 데이터 (테스트용).
- * 한식 템플릿 + 최근 두 달 판매·할인·고정비·영수증·단가 변경을 기기 저장소에만 넣어요.
- * 서버와 연결된 계정에서는 쓰지 않아요 (설정에서 버튼이 숨겨지고, ?sample 은 개발 모드에서만 동작).
- */
-import type { AppState } from '../types'
-import { pushHist, syncIng } from './calc'
-import { addD, dk, mulberry, now } from './date'
-import { seed } from './seed'
+/** 화면 확인용 예시 데이터. 서버에 연결된 계정에서는 쓰지 않는다. */
+import type { AppState, DaySales } from '../types'
+import { addHistory, syncCurrentPrice } from './calc'
+import { addDays, toDateKey, startOfToday } from './date'
+import { createFromTemplate } from './seed'
 
-/** 메뉴 이름 → 앱에 들어 있는 사진 */
-const IMG: Record<string, string> = {
+const SALES_DAYS = 60
+/** 오늘은 아직 영업 중이므로 하루 판매의 일부만 넣는다 */
+const TODAY_PROGRESS = 0.45
+
+const SUNDAY = 0
+const WEEKDAY_BOOST: Record<number, number> = { 3: 0.75, 5: 1.3, 6: 1.3 }
+
+const MENU_IMAGES: Record<string, string> = {
   김치찌개: '/img/menu-kjj.webp',
   된장찌개: '/img/menu-djj.webp',
   제육볶음: '/img/menu-jeyuk.webp',
   계란말이: '/img/menu-egg.webp',
 }
 
-export function makeSample(keep?: Pick<AppState, 'user'>): AppState {
-  const S = seed('hansik')
-  const t = now(),
-    today = new Date(t.getFullYear(), t.getMonth(), t.getDate()),
-    rnd = mulberry(20261215)
-  S.user = keep?.user ?? null
-  S.onboarded = true
-  S.settings = { ...S.settings, store: '예시 한식당', goal: 600000, tables: 8, notify: true, offDays: [0] }
-  S.menus.forEach((m) => {
-    if (IMG[m.name]) m.img = IMG[m.name]
-  })
+const FIXED_COSTS = [
+  { name: '월세', day: 1, thisMonth: 1_800_000, lastMonth: 1_800_000 },
+  { name: '전기·가스', day: 5, thisMonth: 420_000, lastMonth: 378_000 },
+  { name: '알바비', day: 10, thisMonth: 1_350_000, lastMonth: 1_350_000 },
+]
 
-  // 최근 60일 판매 (일요일 휴무). 주말·금요일은 조금 더 많이
-  for (let b = 60; b >= 0; b--) {
-    const d = addD(today, -b)
-    if (d.getDay() === 0) continue
-    const k = dk(d),
-      boost = d.getDay() === 5 || d.getDay() === 6 ? 1.3 : d.getDay() === 3 ? 0.75 : 1,
-      part = b === 0 ? 0.45 : 1 // 오늘은 아직 영업 중
-    const day: Record<string, Record<string, number>> = {}
-    S.menus.forEach((m) => {
-      const hall = Math.round((10 + rnd() * 18) * boost * part),
-        takeout = Math.round(rnd() * 7 * boost * part)
-      if (hall + takeout) day[m.id] = { hall, takeout }
-    })
-    S.sales[k] = day
-    if (rnd() < 0.18) S.adj[k] = { disc: Math.round(rnd() * 3 + 1) * 5000, ref: rnd() < 0.2 ? 9000 : 0 }
+const PURCHASES = [
+  { id: 'scallion', name: '대파', buyPrice: 3600, buyQty: 1000 },
+  { id: 'onion', name: '양파', buyPrice: 5000, buyQty: 3000 },
+  { id: 'pork', name: '돼지고기 앞다리', buyPrice: 13900, buyQty: 1000 },
+]
+
+/** 항상 같은 예시가 나오도록 시드를 고정한 난수 (mulberry32) */
+function createRandom(seedValue: number) {
+  let state = seedValue
+  return () => {
+    state = (state + 0x6d2b79f5) | 0
+    let t = Math.imul(state ^ (state >>> 15), 1 | state)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
   }
+}
 
-  // 고정비: 이번 달·지난달 (오늘까지 낸 것만)
-  const fixedRows: [string, number, number][] = [
-    ['월세', 1800000, 1],
-    ['전기·가스', 420000, 5],
-    ['알바비', 1350000, 10],
-  ]
-  ;[-1, 0].forEach((dm) => {
-    const base = new Date(today.getFullYear(), today.getMonth() + dm, 1)
-    fixedRows.forEach(([name, amount, day], i) => {
-      const d = new Date(base.getFullYear(), base.getMonth(), day)
-      if (d > today) return
-      S.fixed.push({
-        id: `sf${dm + 1}${i}`,
-        name,
-        amount: dm ? Math.round(amount * (i === 1 ? 0.9 : 1)) : amount,
-        date: dk(d),
+export function createSampleStore(keep?: Pick<AppState, 'user'>): AppState {
+  const base = createFromTemplate('hansik')
+  const state: AppState = {
+    ...base,
+    user: keep?.user ?? null,
+    onboarded: true,
+    ocrGuideSeen: true,
+    settings: { ...base.settings, store: '예시 한식당', goal: 600_000, tables: 8, notify: true, offDays: [SUNDAY] },
+    menus: base.menus.map((menu) => (MENU_IMAGES[menu.name] ? { ...menu, img: MENU_IMAGES[menu.name] } : menu)),
+  }
+  addSales(state)
+  addFixedCosts(state)
+  addReceipt(state)
+  return state
+}
+
+function addSales(state: AppState) {
+  const random = createRandom(20261215)
+  const today = startOfToday()
+  for (let daysAgo = SALES_DAYS; daysAgo >= 0; daysAgo--) {
+    const date = addDays(today, -daysAgo)
+    if (date.getDay() === SUNDAY) continue
+    const scale = (WEEKDAY_BOOST[date.getDay()] ?? 1) * (daysAgo === 0 ? TODAY_PROGRESS : 1)
+    const day: DaySales = {}
+    for (const menu of state.menus) {
+      const hall = Math.round((10 + random() * 18) * scale)
+      const takeout = Math.round(random() * 7 * scale)
+      if (hall + takeout) day[menu.id] = { hall, takeout }
+    }
+    state.sales[toDateKey(date)] = day
+    if (random() < 0.18) {
+      state.adj[toDateKey(date)] = { disc: Math.round(random() * 3 + 1) * 5000, ref: random() < 0.2 ? 9000 : 0 }
+    }
+  }
+}
+
+function addFixedCosts(state: AppState) {
+  const today = startOfToday()
+  for (const monthOffset of [-1, 0]) {
+    FIXED_COSTS.forEach((cost, index) => {
+      const date = new Date(today.getFullYear(), today.getMonth() + monthOffset, cost.day)
+      if (date > today) return
+      state.fixed.push({
+        id: `sf${monthOffset + 1}${index}`,
+        name: cost.name,
+        amount: monthOffset ? cost.lastMonth : cost.thisMonth,
+        date: toDateKey(date),
       })
     })
-  })
+  }
+}
 
-  // 3일 전 장 본 영수증 → 대파·양파·돼지고기 단가가 바뀜
-  const rd = dk(addD(today, -3))
-  const up: [string, number, number][] = [
-    ['scallion', 3600, 1000],
-    ['onion', 5000, 3000],
-    ['pork', 13900, 1000],
-  ]
-  up.forEach(([id, buyPrice, buyQty]) => {
-    const g = S.ings.find((x) => x.id === id)
-    if (!g?.hist) return
-    pushHist(g.hist, { from: rd, buyPrice, buyQty })
-    syncIng(g)
-  })
-  S.receipts = [
+function addReceipt(state: AppState) {
+  const date = toDateKey(addDays(startOfToday(), -3))
+  for (const { id, buyPrice, buyQty } of PURCHASES) {
+    const ingredient = state.ings.find((item) => item.id === id)
+    if (!ingredient?.hist) continue
+    addHistory(ingredient.hist, { from: date, buyPrice, buyQty })
+    syncCurrentPrice(ingredient)
+  }
+  state.receipts = [
     {
       id: 'sr1',
-      date: rd,
+      date,
       store: '예시마트',
-      total: 22500,
-      count: 3,
+      total: PURCHASES.reduce((sum, item) => sum + item.buyPrice, 0),
+      count: PURCHASES.length,
       fields: 12,
       edited: 1,
       source: 'server',
-      savedAt: rd,
-      items: [
-        { name: '대파', qty: 1, unit: 'kg', amount: 3600 },
-        { name: '양파', qty: 3, unit: 'kg', amount: 5000 },
-        { name: '돼지고기 앞다리', qty: 1, unit: 'kg', amount: 13900 },
-      ],
+      savedAt: date,
+      items: PURCHASES.map(({ name, buyPrice, buyQty }) => ({
+        name,
+        qty: buyQty / 1000,
+        unit: 'kg',
+        amount: buyPrice,
+      })),
     },
   ]
-  S.ocrGuideSeen = true
-  return S
 }

@@ -2,56 +2,58 @@ import { createContext, useContext } from 'react'
 import type { DocKey } from '../data/docs'
 import type { User } from '../types'
 
-/** 화면 위에 뜨는 창(시트) */
+/** 화면 위에 띄우는 시트 */
 export type Layer =
   | { kind: 'sales' }
   | { kind: 'day'; date: string }
-  | { kind: 'bell' }
-  | { kind: 'txAll'; y: number; m: number }
+  | { kind: 'alerts' }
+  | { kind: 'transactions'; year: number; month: number }
   | { kind: 'menu'; id?: string }
-  | { kind: 'ing'; id?: string }
-  | { kind: 'fixed'; id?: string }
-  | { kind: 'rcView'; id: string }
-  | { kind: 'guide'; thenReceipt: boolean }
+  | { kind: 'ingredient'; id?: string }
+  | { kind: 'fixedCost'; id?: string }
+  | { kind: 'receiptGuide' }
   | { kind: 'receipt' }
-  | { kind: 'gate' }
+  | { kind: 'receiptDetail'; id: string }
+  | { kind: 'loginPrompt' }
   | { kind: 'doc'; doc: DocKey }
 
-export interface AuthUi {
+export interface AuthScreen {
   mode: 'main' | 'email'
   tab: 'signup' | 'login'
-  /** 로그인 끝나면 돌아갈 주소 */
+  /** 로그인 뒤 돌아갈 주소 */
   from: string
 }
 
-export interface UiCtx {
-  /** 고른 날짜 (판매 입력·장부) */
-  sel: string
-  setSel: (d: string) => void
-  /** 판매 입력 시트에서 고른 채널 */
-  ch: string
-  setCh: (c: string) => void
+export interface UiContextValue {
+  /** 판매 입력과 장부에서 선택한 날짜 */
+  selectedDate: string
+  setSelectedDate: (date: string) => void
+  /** 판매 입력에서 선택한 채널 */
+  channelId: string
+  setChannelId: (id: string) => void
   layer: Layer | null
-  open: (l: Layer) => void
+  open: (layer: Layer) => void
   close: () => void
-  /** 첫 기록을 저장한 비회원에게 로그인을 권해요. 입력 전에는 막지 않고, 한 번 미루면 다시 띄우지 않아요 */
-  nudgeLogin: () => void
-  skipGate: () => void
-  /** 영수증: 처음이면 사용법 가이드부터 */
+  openTodaySales: () => void
+  /** 처음이면 사용법부터 보여 준다. */
   openReceipt: () => void
-  /** 오늘 판매 입력 */
-  salesToday: () => void
+  /** 첫 기록을 저장한 비회원에게 로그인을 권한다. 한 번 미루면 다시 띄우지 않는다. */
+  suggestLogin: () => void
+  skipLogin: () => void
   go: (path: string) => void
-  auth: AuthUi
-  setAuth: (p: Partial<AuthUi>) => void
-  openAuth: (p?: Partial<AuthUi>) => void
-  signedIn: (u: User, isNew?: boolean) => void | Promise<void>
+  auth: AuthScreen
+  setAuth: (changes: Partial<AuthScreen>) => void
+  openAuth: (changes?: Partial<AuthScreen>) => void
+  signedIn: (user: User) => Promise<void>
 }
 
-export const Ctx = createContext<UiCtx | null>(null)
+export const UiContext = createContext<UiContextValue | null>(null)
 
 export function useUi() {
-  const c = useContext(Ctx)
-  if (!c) throw new Error('UiProvider 안에서만 쓸 수 있어요.')
-  return c
+  const value = useContext(UiContext)
+  if (!value) throw new Error('useUi 는 UiProvider 안에서만 사용할 수 있습니다.')
+  return value
 }
+
+/** 로그인 뒤 돌아갈 주소. 로그인·온보딩 화면이면 홈으로 보낸다. */
+export const returnPath = (from: string) => (!from || ['/auth', '/onboarding'].includes(from) ? '/' : from)

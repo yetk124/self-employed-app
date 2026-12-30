@@ -1,50 +1,57 @@
+import type { ComponentType } from 'react'
 import { useSearchParams } from 'react-router'
 import { track } from '@/shared/analytics'
-import { RdAddBtn, RdTop } from '../components/rd'
+import Icon from '../components/Icon'
+import PageHeader from '../components/PageHeader'
 import { useUi } from '../state/ui'
-import FixedTab from './manage/FixedTab'
-import IngTab from './manage/IngTab'
+import FixedCostTab from './manage/FixedCostTab'
+import IngredientTab from './manage/IngredientTab'
 import MenuTab from './manage/MenuTab'
 
-type Tab = 'menu' | 'ing' | 'fix'
-const TABS: [Tab, string][] = [
-  ['menu', '메뉴'],
-  ['ing', '식자재'],
-  ['fix', '고정비'],
-]
-const ADD: Record<Tab, string> = { menu: '메뉴 추가', ing: '식자재 추가', fix: '고정비 추가' }
+interface Tab {
+  /** 주소의 ?tab= 값 */
+  key: string
+  label: string
+  layer: 'menu' | 'ingredient' | 'fixedCost'
+  Content: ComponentType
+}
 
-/** 관리 (시안 관리 E · 식자재 D · 고정비 D): 밑줄 탭 + 탭별 화면 */
+const TABS: Tab[] = [
+  { key: 'menu', label: '메뉴', layer: 'menu', Content: MenuTab },
+  { key: 'ing', label: '식자재', layer: 'ingredient', Content: IngredientTab },
+  { key: 'fix', label: '고정비', layer: 'fixedCost', Content: FixedCostTab },
+]
+
 export default function Manage() {
   const { open } = useUi()
   const [params, setParams] = useSearchParams()
-  const q = params.get('tab') as Tab | null
-  const tab: Tab = q && ['menu', 'ing', 'fix'].includes(q) ? q : 'menu'
-  const add = () => {
-    if (tab === 'menu') open({ kind: 'menu' })
-    else if (tab === 'ing') open({ kind: 'ing' })
-    else open({ kind: 'fixed' })
+  const current = TABS.find((tab) => tab.key === params.get('tab')) ?? TABS[0]
+
+  const selectTab = ({ key }: Tab) => {
+    track('margin_tab', { tab: key })
+    setParams(key === TABS[0].key ? {} : { tab: key }, { replace: true })
   }
+
   return (
     <>
-      <RdTop title="관리" right={<RdAddBtn label={ADD[tab]} onClick={add} />} />
+      <PageHeader
+        title="관리"
+        right={
+          <button className="rd-pillbtn" onClick={() => open({ kind: current.layer })}>
+            <Icon name="plus" />
+            {current.label} 추가
+          </button>
+        }
+      />
       <div className="rd-utabs" role="tablist" aria-label="관리 항목 전환">
-        {TABS.map(([k, l]) => (
-          <button
-            key={k}
-            role="tab"
-            aria-selected={tab === k}
-            onClick={() => {
-              track('margin_tab', { tab: k })
-              setParams(k === 'menu' ? {} : { tab: k }, { replace: true })
-            }}
-          >
-            {l}
+        {TABS.map((tab) => (
+          <button key={tab.key} role="tab" aria-selected={tab === current} onClick={() => selectTab(tab)}>
+            {tab.label}
           </button>
         ))}
       </div>
       <div className="rd-stack" style={{ marginTop: 0 }}>
-        {tab === 'ing' ? <IngTab /> : tab === 'fix' ? <FixedTab /> : <MenuTab />}
+        <current.Content />
       </div>
     </>
   )

@@ -1,28 +1,39 @@
-import { useRef, type InputHTMLAttributes } from 'react'
+import { useRef, type ChangeEvent, type InputHTMLAttributes } from 'react'
+import { formatNumber } from '../lib/format'
+
+const MAX_DIGITS = 11
 
 type Props = Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'type'> & {
   value: string | number
-  /** 쉼표를 뺀 숫자만 넘겨요 */
+  /** 쉼표를 뺀 숫자 문자열을 넘긴다. */
   onChange: (digits: string) => void
   unit?: string
 }
 
-/** 금액 입력: 숫자 키패드, 천 단위 쉼표, 오른쪽 단위 */
-export default function MoneyInput({ value, onChange, unit = '원', className = 'inp', ...rest }: Props) {
-  const ref = useRef<HTMLInputElement>(null)
-  const shown = value === '' || value === 0 ? '' : Number(value).toLocaleString('ko-KR')
+const onlyDigits = (text: string) => text.replace(/\D/g, '')
 
-  const change = (raw: string, caret: number) => {
-    const digits = raw.replace(/\D/g, '').slice(0, 11)
-    const after = raw.slice(caret).replace(/\D/g, '').length
-    onChange(digits && String(+digits))
-    // 쉼표가 새로 들어가도 커서는 같은 숫자 옆에 두기
+/** 뒤쪽 숫자 개수가 digitsAfter 가 되는 커서 위치 */
+function findCaret(text: string, digitsAfter: number) {
+  let position = text.length
+  while (position > 0 && onlyDigits(text.slice(position)).length < digitsAfter) position--
+  return position
+}
+
+/** 천 단위 쉼표와 단위를 보여 주는 숫자 입력 */
+export default function MoneyInput({ value, onChange, unit = '원', className = 'inp', ...rest }: Props) {
+  const inputRef = useRef<HTMLInputElement>(null)
+
+  const handleChange = ({ target }: ChangeEvent<HTMLInputElement>) => {
+    const digits = onlyDigits(target.value).slice(0, MAX_DIGITS)
+    const digitsAfterCaret = onlyDigits(target.value.slice(target.selectionStart ?? target.value.length)).length
+    onChange(digits && String(Number(digits)))
+
+    // 쉼표가 추가되거나 빠져도 커서가 같은 숫자 옆에 있도록 렌더링 뒤에 옮긴다
     requestAnimationFrame(() => {
-      const el = ref.current
-      if (!el) return
-      let pos = el.value.length
-      for (let left = after; left > 0 && pos > 0; pos--) if (/\d/.test(el.value[pos - 1])) left--
-      el.setSelectionRange(pos, pos)
+      const input = inputRef.current
+      if (!input) return
+      const caret = findCaret(input.value, digitsAfterCaret)
+      input.setSelectionRange(caret, caret)
     })
   }
 
@@ -30,13 +41,13 @@ export default function MoneyInput({ value, onChange, unit = '원', className = 
     <span className="money">
       <input
         {...rest}
-        ref={ref}
-        className={className + ' num'}
+        ref={inputRef}
+        className={`${className} num`}
         type="text"
         inputMode="numeric"
         autoComplete="off"
-        value={shown}
-        onChange={(e) => change(e.target.value, e.target.selectionStart ?? e.target.value.length)}
+        value={Number(value) ? formatNumber(Number(value)) : ''}
+        onChange={handleChange}
       />
       <i aria-hidden="true">{unit}</i>
     </span>

@@ -1,113 +1,47 @@
 /**
- * 앱 데이터 저장소.
- * 화면은 늘 여기(기기 저장소)를 읽고 고쳐요. 로그인해서 서버 가게가 연결되면
- * api/sync.ts 가 바뀐 내용을 서버로 올리고, 앱을 열 때 서버 데이터로 맞춰요.
+ * 앱 데이터 저장소. 기기(localStorage)에 저장하고, 서버 동기화는 api/sync.ts 가 이 저장소를 구독해 처리한다.
  *
- * 쓰는 법
- *   const S = useStore()                       // 화면에서 읽기 (바뀌면 다시 그려짐)
- *   store.update(s => { s.settings.store = 'x' }) // 고치기 (복사본을 고쳐서 바꿈 → 저장)
+ *   const state = useStore()
+ *   store.update((draft) => { draft.settings.store = '새 이름' })
  */
 import { useSyncExternalStore } from 'react'
-import { blank, boot } from '../lib/seed'
+import { createEmitter } from '@/shared/emitter'
+import { createEmptyStore, boot } from '../lib/seed'
+import { readJson, writeJson } from '../lib/storage'
 import type { AppState } from '../types'
+import { migrate } from './migrate'
 
-const KEY = 'todaymargin.v1'
+const STORAGE_KEY = 'todaymargin.v1'
 
-function load(): AppState | null {
-  try {
-    const s = localStorage.getItem(KEY)
-    return s ? (JSON.parse(s) as AppState) : null
-  } catch {
-    return null
-  }
-}
+const { emit, subscribe } = createEmitter()
+let state = migrate(readJson<AppState>(STORAGE_KEY) ?? createEmptyStore())
+boot(state)
+writeJson(STORAGE_KEY, state)
 
-/** 예전 프로토타입·이전 버전 데이터를 지금 모양으로 맞춤 */
-function migrate(raw: AppState): AppState {
-  const s = raw as AppState & Record<string, unknown>
-  s.v = 2
-  s.receipts ??= []
-  s.fixed ??= []
-  s.adj ??= {}
-  s.off ??= {}
-  s.settings.open ||= '11:00'
-  if (!Array.isArray(s.settings.offDays)) s.settings.offDays = []
-  // 예시 데이터(가입 전 둘러보기)로 보던 상태면 빈 가게로 새로 시작 (2026-11-15 예시 데이터 제거)
-  if (s.sample) return { ...blank(), user: s.user ?? null }
-  // 그래프 확인용으로 넣었던 임시 데이터 지우기
-  const demo = s.demo as { days?: string[]; fixed?: string[]; receipts?: string[] } | undefined
-  if (demo) {
-    demo.days?.forEach((k) => {
-      delete s.sales[k]
-      delete s.adj[k]
-    })
-    s.fixed = s.fixed.filter((f) => !demo.fixed?.includes(f.id))
-    s.receipts = s.receipts.filter((x) => !demo.receipts?.includes(x.id))
-  }
-  // 배달 채널 제거(2026-10-30): 배민·쿠팡 판매 수량은 포장으로 옮김
-  if (s.channels.some((c) => c.id === 'baemin' || c.id === 'coupang')) {
-    s.channels = s.channels.filter((c) => c.id !== 'baemin' && c.id !== 'coupang')
-    if (!s.channels.some((c) => c.id === 'takeout'))
-      s.channels.push({ id: 'takeout', name: '포장', fee: 0, fixed: 300 })
-    for (const d in s.sales)
-      for (const mid in s.sales[d]) {
-        const x = s.sales[d][mid],
-          mv = (+x.baemin || 0) + (+x.coupang || 0)
-        delete x.baemin
-        delete x.coupang
-        if (mv) x.takeout = (+x.takeout || 0) + mv
-      }
-  }
-  // 프로토타입에만 있던 칸 정리
-  for (const k of ['_demoDay', '_filled', '_adjSeed', 'sample', 'demo', 'demoOff', 'filledOn', 'demoOn']) delete s[k]
-  delete (s.settings as unknown as Record<string, unknown>).ocrApi
-  return s
-}
-
-let S: AppState = migrate(load() ?? blank())
-boot(S)
-const listeners = new Set<() => void>()
-
-function save() {
-  try {
-    localStorage.setItem(KEY, JSON.stringify(S))
-  } catch {
-    /* 저장 공간이 없거나 막힌 경우 */
-  }
-}
-save()
-
-function emit() {
-  listeners.forEach((l) => l())
+function setState(next: AppState) {
+  state = next
+  writeJson(STORAGE_KEY, state)
+  emit()
 }
 
 export const store = {
-  get: () => S,
-  /** 복사본을 고쳐서 바꾼다 */
-  update(fn: (s: AppState) => void) {
-    const next = structuredClone(S)
-    fn(next)
-    S = next
-    save()
-    emit()
+  get: () => state,
+  /** 복사본을 고친 뒤 교체한다. */
+  update(recipe: (draft: AppState) => void) {
+    const draft = structuredClone(state)
+    recipe(draft)
+    setState(draft)
   },
-  /** 통째로 바꾸기 (템플릿 불러오기, 서버에서 내려받기, 로그아웃) */
+  /** 가게 전환, 서버 내려받기, 로그아웃처럼 전체를 바꿀 때 쓴다. */
   replace(next: AppState) {
-    S = next
-    boot(S)
-    save()
-    emit()
+    boot(next)
+    setState(next)
   },
-  /** 날짜가 바뀌었을 때 */
+  /** 날짜가 바뀌면 오늘 기준 값을 다시 계산하도록 화면을 갱신한다. */
   refresh() {
     store.update(boot)
   },
-  subscribe(l: () => void) {
-    listeners.add(l)
-    return () => {
-      listeners.delete(l)
-    }
-  },
+  subscribe,
 }
 
 export const useStore = () => useSyncExternalStore(store.subscribe, store.get)

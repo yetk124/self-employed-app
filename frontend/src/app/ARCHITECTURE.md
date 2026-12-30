@@ -5,15 +5,15 @@
 
 ## 주소 (react-router, `/app` 아래)
 
-| 주소 | 화면 | 파일 |
-|---|---|---|
-| `/app/` | 홈 | `pages/Home.tsx` |
-| `/app/metrics` | 지표 | `pages/Metrics.tsx` |
-| `/app/ledger` (`?d=YYYY-MM-DD`) | 장부 | `pages/Ledger.tsx` |
-| `/app/manage` (`?tab=ing` · `?tab=fix`) | 관리 | `pages/Manage.tsx` + `pages/manage/*` |
-| `/app/settings` | 설정 | `pages/Settings.tsx` |
-| `/app/auth` | 로그인·가입 | `pages/AuthPage.tsx` |
-| `/app/onboarding` | 첫 설정 3단계 | `pages/Onboarding.tsx` |
+| 주소                                    | 화면          | 파일                                  |
+| --------------------------------------- | ------------- | ------------------------------------- |
+| `/app/`                                 | 홈            | `pages/Home.tsx`                      |
+| `/app/metrics`                          | 지표          | `pages/Metrics.tsx`                   |
+| `/app/ledger` (`?d=YYYY-MM-DD`)         | 장부          | `pages/Ledger.tsx`                    |
+| `/app/manage` (`?tab=ing` · `?tab=fix`) | 관리          | `pages/Manage.tsx` + `pages/manage/*` |
+| `/app/settings`                         | 설정          | `pages/Settings.tsx`                  |
+| `/app/auth`                             | 로그인·가입   | `pages/AuthPage.tsx`                  |
+| `/app/onboarding`                       | 첫 설정 3단계 | `pages/Onboarding.tsx`                |
 
 시트(아래에서 올라오는 창)는 주소 없이 `state/ui.ts` 의 `layer` 로 열어요. 목록은 `App.tsx` 의 `Layer`.
 
