@@ -3,7 +3,6 @@ import type { ReactNode } from 'react'
 import type { Tx } from '../lib/insights'
 import { won } from '../lib/format'
 import { useUi } from '../state/ui'
-import Duo from './Duo'
 import Icon, { type IconName } from './Icon'
 
 /** 페이지 제목 줄 */
@@ -86,13 +85,13 @@ export function RdTxRow({ x }: { x: Tx }) {
 }
 
 /** 메뉴·식자재 썸네일 */
-export function RdThumb({ src, menu }: { src?: string; menu?: boolean }) {
+export function RdThumb({ src, menu, takeout }: { src?: string; menu?: boolean; takeout?: boolean }) {
   return (
     <span className="rd-thumb" aria-hidden="true">
       {src ? (
         <img src={src} alt="" width="52" height="52" />
       ) : menu ? (
-        <Duo name="bowl" />
+        <img className="ph3d" src={takeout ? '/icons/3d/takeout.png' : '/icons/3d/bowl.png'} alt="" width="52" height="52" />
       ) : (
         <Icon name="cam" width={20} height={20} />
       )}

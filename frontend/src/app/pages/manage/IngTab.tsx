@@ -106,6 +106,7 @@ export default function IngTab() {
           </div>
         ) : (
           <div className="rd-blank">
+            <img src="/icons/3d/basket.png" alt="" width={96} height={96} />
             <b>{q ? '찾는 식자재가 없어요' : '아직 식자재가 없어요'}</b>
             <p>{q ? '이름을 확인하거나 새로 추가해 주세요.' : '영수증을 찍으면 한 번에 여러 개를 넣을 수 있어요.'}</p>
             <button className="rd-darkbtn" onClick={() => open({ kind: 'ing' })}>

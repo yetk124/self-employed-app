@@ -153,6 +153,7 @@ export default function FixedTab() {
         </section>
       ) : (
         <div className="rd-card">
+          <img src="/icons/3d/wallet.png" alt="" width={96} height={96} style={{ display: 'block', margin: '0 auto 8px' }} />
           <p className="rd-empty" style={{ padding: '4px 0 12px' }}>
             {m + 1}월에 등록한 고정비가 없어요.
             <br />

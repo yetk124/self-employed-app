@@ -157,7 +157,7 @@ export default function SalesSheet() {
           const n = (day[mn.id] ?? {})[ch] || 0
           return (
             <li key={mn.id} className={'li' + (n ? ' on' : '')}>
-              <RdThumb src={mn.img} menu />
+              <RdThumb src={mn.img} menu takeout={ch === 'takeout'} />
               <div className="grow">
                 <div className="t">{mn.name}</div>
                 <div className="s num">{won(menuAt(mn, sel).price)}</div>

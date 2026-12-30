@@ -1,5 +1,4 @@
-import { useEffect, useState, type UIEvent } from 'react'
-import Duo from '../components/Duo'
+import { useEffect, useRef, useState, type UIEvent } from 'react'
 import Icon from '../components/Icon'
 import { RdDelta, RdTxRow } from '../components/rd'
 import { bepInfo, dayStats, goalOf, isOffDay, monthSum, mxBuckets, mxSum } from '../lib/calc'
@@ -87,6 +86,18 @@ export default function Home() {
   const poke = () => setSay((p) => ({ t: LINES[((p?.n ?? -1) + 1) % LINES.length], n: (p?.n ?? -1) + 1 }))
   const banners = 2 + (tip ? 1 : 0)
 
+  // 배너 자동 넘김: 3.5초마다. 손대고 있는 동안은 멈춤
+  const banRow = useRef<HTMLDivElement>(null)
+  const [hold, setHold] = useState(false)
+  useEffect(() => {
+    if (hold || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const id = setTimeout(() => {
+      const el = banRow.current
+      if (el) el.scrollTo({ left: ((ban + 1) % banners) * (el.clientWidth - 30), behavior: 'smooth' })
+    }, 3500)
+    return () => clearTimeout(id)
+  }, [ban, banners, hold])
+
   return (
     <>
       <header className="rd-hero">
@@ -164,7 +175,7 @@ export default function Home() {
             ).map(([ic, l, on]) => (
               <button key={ic} onClick={on}>
                 <span className="tile">
-                  <Duo name={ic} />
+                  <img src={`/icons/3d/${ic}.png`} alt="" width={50} height={50} />
                 </span>
                 {l}
               </button>
@@ -176,7 +187,16 @@ export default function Home() {
           <Starter />
         ) : (
           <section className="rd-ban" aria-label="우리 가게 소식">
-            <div className="rd-ban-row" onScroll={onBan}>
+            <div
+              className="rd-ban-row"
+              ref={banRow}
+              onScroll={onBan}
+              onPointerEnter={(e) => e.pointerType === 'mouse' && setHold(true)}
+              onPointerLeave={(e) => e.pointerType === 'mouse' && setHold(false)}
+              onTouchStart={() => setHold(true)}
+              onTouchEnd={() => setHold(false)}
+              onTouchCancel={() => setHold(false)}
+            >
               <button onClick={() => ('sales' in ins.act ? salesToday() : go(ins.act.go))}>
                 <small>{ins.k}</small>
                 <b>
@@ -208,7 +228,7 @@ export default function Home() {
               <button className="blue" onClick={openReceipt}>
                 <small>손으로 안 적어도 돼요</small>
                 <b>영수증만 찍으면 식자재 단가가 바뀌어요</b>
-                <img className="shot" src="/img/scenes/cam.webp" width="74" height="120" alt="" />
+                <img className="obj" src="/icons/3d/receipt.png" width="88" height="88" alt="" />
               </button>
             </div>
             <div className="rd-dots" aria-hidden="true">
