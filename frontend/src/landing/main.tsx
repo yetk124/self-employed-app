@@ -1,8 +1,6 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Route, Routes } from 'react-router'
-import '@fontsource/jua'
-import '@fontsource/gowun-dodum'
 import './landing.css'
 import { initAnalytics } from '@/shared/analytics'
 import Contact from './pages/Contact'

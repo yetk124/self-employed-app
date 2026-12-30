@@ -1,28 +1,27 @@
 import { useEffect, useState } from 'react'
 import { prefersReducedMotion, useIsPlaying } from './motion'
 
-const DELAY_MS = 1500
-const DURATION_MS = 1300
+const DURATION_MS = 1400
 
 const easeOutCubic = (progress: number) => 1 - (1 - progress) ** 3
 
-/** 장면이 재생되면 0 에서 to 까지 올라가는 숫자 (소수 첫째 자리) */
-export default function CountUp({ to }: { to: number }) {
+/** 장면이 재생되면 0원에서 amount 까지 올라가는 금액 */
+export default function CountUpWon({ amount }: { amount: number }) {
   const isPlaying = useIsPlaying()
-  const [value, setValue] = useState(to)
+  const [value, setValue] = useState(amount)
 
   useEffect(() => {
     if (!isPlaying || prefersReducedMotion()) return
-    const startTime = performance.now() + DELAY_MS
+    const startTime = performance.now()
     let frame = 0
     const update = (time: number) => {
       const progress = Math.min(1, Math.max(0, (time - startTime) / DURATION_MS))
-      setValue(to * easeOutCubic(progress))
+      setValue(Math.round(amount * easeOutCubic(progress)))
       if (progress < 1) frame = requestAnimationFrame(update)
     }
     frame = requestAnimationFrame(update)
     return () => cancelAnimationFrame(frame)
-  }, [isPlaying, to])
+  }, [isPlaying, amount])
 
-  return value.toFixed(1)
+  return `${value.toLocaleString('ko-KR')}원`
 }

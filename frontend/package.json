@@ -13,8 +13,6 @@
     "format": "prettier --write src"
   },
   "dependencies": {
-    "@fontsource/gowun-dodum": "^5.3.0",
-    "@fontsource/jua": "^5.3.0",
     "@supabase/supabase-js": "^2.118.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

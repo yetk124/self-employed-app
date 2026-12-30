@@ -43,6 +43,7 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,png,webp,svg}'],
+        globIgnores: ['img/landing/**'],
         // 한글 글꼴은 조각이 많아서 미리 받지 않고, 쓸 때 받아 저장
         runtimeCaching: [
           {

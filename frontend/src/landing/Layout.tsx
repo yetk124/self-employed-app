@@ -20,7 +20,7 @@ export default function Layout({ title, description, crumb, isHome, children }: 
   useClickTracking(shellRef)
 
   return (
-    <div className="shell" ref={shellRef}>
+    <div className={isHome ? 'shell is-home' : 'shell'} ref={shellRef}>
       <title>{title}</title>
       <meta name="description" content={description} />
       <a className="sr" href="#main">
@@ -33,7 +33,7 @@ export default function Layout({ title, description, crumb, isHome, children }: 
           </Link>
           <nav className="nav" aria-label="주요 메뉴">
             <Link to="/#features">기능</Link>
-            <Link to="/#cases">활용 사례</Link>
+            <Link to="/#margins">메뉴별 마진</Link>
             <Link to="/#faq">자주 묻는 질문</Link>
             <Link to="/contact">문의하기</Link>
           </nav>
@@ -73,7 +73,7 @@ export default function Layout({ title, description, crumb, isHome, children }: 
                   <Link to="/#features">기능 소개</Link>
                 </li>
                 <li>
-                  <Link to="/#cases">활용 사례</Link>
+                  <Link to="/#margins">메뉴별 마진</Link>
                 </li>
                 <li>
                   <Link to="/#faq">자주 묻는 질문</Link>
