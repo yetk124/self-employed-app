@@ -143,15 +143,16 @@ function ChannelTabs({ date, selectedId }: { date: string; selectedId: string })
 
 function CopyPreviousSales({ date, hasSales }: { date: string; hasSales: boolean }) {
   const state = useStore()
-  const [copiedDate, setCopiedDate] = useState('')
+  const [copied, setCopied] = useState<{ date: string; sales: string } | null>(null)
 
   if (hasSales) {
-    if (copiedDate !== date) return null
+    // 불러온 뒤 고친 내용까지 지우지 않도록, 고치기 전에만 되돌릴 수 있다
+    if (copied?.date !== date || copied.sales !== JSON.stringify(state.sales[date])) return null
     const undo = () => {
       store.update((draft) => {
         draft.sales[date] = {}
       })
-      setCopiedDate('')
+      setCopied(null)
     }
     return (
       <div className="sl-copy done" role="status">
@@ -169,7 +170,7 @@ function CopyPreviousSales({ date, hasSales }: { date: string; hasSales: boolean
     store.update((draft) => {
       draft.sales[date] = structuredClone(draft.sales[previousDate])
     })
-    setCopiedDate(date)
+    setCopied({ date, sales: JSON.stringify(state.sales[previousDate]) })
   }
   return (
     <button className="sl-copy" onClick={copy}>

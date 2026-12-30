@@ -5,6 +5,7 @@ import ConfirmButton from '../../components/ConfirmButton'
 import Sheet from '../../components/Sheet'
 import { BIZ_TEMPLATES } from '../../data/templates'
 import { createFromTemplate } from '../../lib/seed'
+import { resetMenuChecked } from '../../lib/starter'
 import { store } from '../../state/store'
 import { useUi } from '../../state/ui'
 import type { BizKey } from '../../types'
@@ -14,6 +15,7 @@ export default function TemplateSheet({ onClose }: { onClose: () => void }) {
   const [selected, setSelected] = useState<BizKey | null>(null)
 
   const apply = (bizType: BizKey) => {
+    resetMenuChecked()
     const current = store.get()
     const template = createFromTemplate(bizType)
     store.replace({

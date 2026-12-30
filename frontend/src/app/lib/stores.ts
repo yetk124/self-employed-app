@@ -9,6 +9,7 @@ import { store } from '../state/store'
 import type { AppState, BizKey } from '../types'
 import { createId } from './format'
 import { createFromTemplate } from './seed'
+import { resetMenuChecked } from './starter'
 import { readJson, removeItem, writeJson } from './storage'
 
 export interface StoreEntry {
@@ -76,6 +77,7 @@ export async function switchStore(entry: StoreEntry) {
 }
 
 export async function addStore(name: string, tpl: BizKey) {
+  resetMenuChecked()
   const current = store.get()
   const template = createFromTemplate(tpl)
   const next: AppState = {

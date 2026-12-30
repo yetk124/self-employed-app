@@ -25,6 +25,15 @@ function validate(values: FormValues): Errors {
   return errors
 }
 
+async function copyText(text: string) {
+  try {
+    await navigator.clipboard.writeText(text)
+    toast('복사했어요.')
+  } catch {
+    toast('복사하지 못했어요. 길게 눌러 복사해 주세요.')
+  }
+}
+
 /** 체크하지 않은 agree 는 폼 데이터에 들어 있지 않다. */
 type FormValues = Record<'type' | 'name' | 'email' | 'biz' | 'message', string> & { agree?: string }
 
@@ -191,7 +200,7 @@ export default function Contact() {
                   이메일 <span className="tmp">임시</span>
                 </b>
                 <a href={`mailto:${SITE.email}`}>{SITE.email}</a>
-                <button className="copybtn" type="button" data-copy="email">
+                <button className="copybtn" type="button" onClick={() => void copyText(SITE.email)}>
                   복사
                 </button>
               </div>
@@ -209,7 +218,7 @@ export default function Contact() {
                 <a href={SITE.kakaoUrl} target="_blank" rel="noopener">
                   {SITE.kakaoId}
                 </a>
-                <button className="copybtn" type="button" data-copy="kakaoId">
+                <button className="copybtn" type="button" onClick={() => void copyText(SITE.kakaoId)}>
                   복사
                 </button>
               </div>
