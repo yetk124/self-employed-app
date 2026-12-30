@@ -44,3 +44,8 @@ describe('planReceipt', () => {
     expect(plan.affectedMenus.length).toBeGreaterThan(0)
   })
 })
+
+it('주소 줄은 품목으로 읽지 않는다', () => {
+  const { items } = parseReceipt('이마트 성수점\n서울 성동구 성수이로 118\n대파 2,980\n합계 2,980')
+  expect(items.map((item) => item.name)).toEqual(['대파'])
+})

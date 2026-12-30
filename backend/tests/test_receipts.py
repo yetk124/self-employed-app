@@ -141,3 +141,10 @@ def test_confirm_rejects_unit_mismatch(client, store):
 
     assert response.status_code == 409
     assert response.json()["error"]["code"] == "UNIT_MISMATCH"
+
+
+def test_address_line_is_not_an_item():
+    from app.services.receipt_parser import parse_text
+
+    result = parse_text("이마트 성수점\n서울 성동구 성수이로 118\n대파 2,980\n합계 2,980")
+    assert [item.name for item in result.items] == ["대파"]

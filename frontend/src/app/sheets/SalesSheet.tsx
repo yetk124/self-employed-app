@@ -196,7 +196,7 @@ function MenuCountRow({ menu, date, channelId }: { menu: Menu; date: string; cha
 
   return (
     <li className={classNames('li', count > 0 && 'on')}>
-      <MenuThumbnail src={menu.img} />
+      <MenuThumbnail src={menu.img} isTakeout={channelId === 'takeout'} />
       <div className="grow">
         <div className="t">{menu.name}</div>
         <div className="s num">{formatWon(menuAt(menu, date).price)}</div>

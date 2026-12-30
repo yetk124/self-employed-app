@@ -43,6 +43,8 @@ const TOTAL_PATTERN = /합계|총액|총\s?금액/
 const NON_ITEM_PATTERN =
   /합계|총액|총\s?금액|부가세|과세|면세|카드|승인|거스름|받은|현금|포인트|할인|사업자|대표|전화|tel|주소|영수증|단말기|일시|번호|매출/i
 const AMOUNT_PATTERN = /(\d{1,3}(?:,\d{3})+|\d{3,})\s*원?\s*$/
+/** 서울 성동구 성수이로 118 같은 주소 줄 */
+const ADDRESS_PATTERN = /[가-힣]+(?:시|도|구|군)\s+[가-힣0-9]+(?:로|길|동)(?=\s|\d|$)/
 /** 양파 3kg x2 */
 const MULTIPLIER_PATTERN = /[x×*]\s*(\d+)\s*$/i
 /** 양파 3kg / 양파 3kg 2 */
@@ -116,7 +118,7 @@ export function parseReceipt(text: string): ParsedReceipt {
   /** 이름과 금액이 다른 줄에 있는 영수증의 이름 줄 */
   let pendingName = ''
   for (const [index, line] of lines.entries()) {
-    if (HEADER_PATTERN.test(line)) continue
+    if (HEADER_PATTERN.test(line) || ADDRESS_PATTERN.test(line)) continue
     const amount = line.match(AMOUNT_PATTERN)
     if (amount && TOTAL_PATTERN.test(line)) {
       result.total = parseAmount(amount[1])

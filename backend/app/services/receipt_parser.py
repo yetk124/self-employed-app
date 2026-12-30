@@ -16,6 +16,8 @@ NON_ITEM_PATTERN = re.compile(
     r"|사업자|대표|전화|tel|주소|영수증|단말기|일시|번호|매출",
     re.I,
 )
+# 서울 성동구 성수이로 118 같은 주소 줄
+ADDRESS_PATTERN = re.compile(r"[가-힣]+(?:시|도|구|군)\s+[가-힣0-9]+(?:로|길|동)(?=\s|\d|$)")
 MULTIPLIER_PATTERN = re.compile(r"[x×*]\s*(\d+)\s*$", re.I)
 QUANTITY_PATTERN = re.compile(
     r"(\d+(?:\.\d+)?)\s*(kg|키로|킬로|g|그램|ml|l|리터|근|개|ea|구|봉|팩|모|장|단)\)?(?:\s+(\d{1,3}))?\s*$", re.I
@@ -72,7 +74,7 @@ def parse_text(text: str) -> ParsedReceipt:
     pending_name = ""  # 이름과 금액이 다른 줄에 있는 영수증의 이름 줄
     lines = [line for raw_line in text.splitlines() if (line := re.sub(r"\s+", " ", raw_line).strip())]
     for line, next_line in zip(lines, [*lines[1:], ""], strict=True):
-        if HEADER_PATTERN.match(line):
+        if HEADER_PATTERN.match(line) or ADDRESS_PATTERN.search(line):
             continue
         amount = AMOUNT_PATTERN.search(line)
         if amount and TOTAL_PATTERN.search(line):
