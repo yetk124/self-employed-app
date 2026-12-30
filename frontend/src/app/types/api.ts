@@ -9,6 +9,7 @@ export interface ReceiptParseRes {
   date: string
   vendor: string
   total: number
+  structured_by: 'llm' | 'rule'
   items: {
     name: string
     qty: number

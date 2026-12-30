@@ -30,6 +30,9 @@ export const isSynced = () => hasServer && !!getStoreId() && !!store.get().user 
 
 export const serverId = (kind: Kind, id: string): number | undefined => idMap[kind][id]
 
+export const localId = (kind: Kind, id: number): string | undefined =>
+  Object.keys(idMap[kind]).find((key) => idMap[kind][key] === id)
+
 function setBase(next: SyncBase | null) {
   base = next
   if (next) writeJson(BASE_KEY, next)

@@ -16,6 +16,24 @@ describe('parseReceipt', () => {
   })
 })
 
+describe('parseReceipt 품목 줄', () => {
+  it.each([
+    ['양파 3kg 6,900 2 13,800', { name: '양파', qty: 6000, unit: 'g', amount: 13800 }],
+    ['대파(1kg) 3,200 1 3,200', { name: '대파', qty: 1000, unit: 'g', amount: 3200 }],
+    ['원두 3,000 3 9,000', { name: '원두', qty: 3, unit: '개', amount: 9000 }],
+    ['양파 3키로 6,900', { name: '양파', qty: 3000, unit: 'g', amount: 6900 }],
+    ['돼지고기 2근 18,000', { name: '돼지고기', qty: 1200, unit: 'g', amount: 18000 }],
+    ['001 양파3kg\n8801234567890 6,900 1 6,900', { name: '양파', qty: 3000, unit: 'g', amount: 6900 }],
+  ])('%s', (line, expected) => {
+    expect(parseReceipt(`행복마트\n${line}`).items).toEqual([expected])
+  })
+})
+
+it('이름과 금액이 열별로 떨어져 있으면 짝을 추측하지 않는다', () => {
+  const text = '행복마트\n양파 3kg\n두부\n대파 1kg\n6,900\n3,000\n3,200\n합계 13,100'
+  expect(parseReceipt(text).items).toEqual([])
+})
+
 describe('planReceipt', () => {
   it('기존 식자재는 단가를 갱신하고 없는 식자재는 추가한다', () => {
     const state = createFromTemplate('hansik')

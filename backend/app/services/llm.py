@@ -9,9 +9,9 @@ from ..config import get_settings
 
 logger = logging.getLogger(__name__)
 
-# 기본 모델이 과부하 상태일 때 한 번 더 시도할 모델
+# 기본 모델이 과부하 상태이거나 종료됐을 때(404) 한 번 더 시도할 모델
 FALLBACK_MODEL = "gemini-3.5-flash-lite"
-RETRYABLE_STATUS = {429, 500, 502, 503, 504}
+RETRYABLE_STATUS = {404, 429, 500, 502, 503, 504}
 TIMEOUT_SECONDS = 60
 
 

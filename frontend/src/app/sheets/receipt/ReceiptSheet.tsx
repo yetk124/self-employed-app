@@ -3,7 +3,7 @@ import { track } from '@/shared/analytics'
 import { toast } from '@/shared/toast'
 import { hasServer } from '../../api/client'
 import { confirmReceipt, parseReceiptPhoto, parseReceiptText } from '../../api/endpoints'
-import { flush, isSynced, pull } from '../../api/sync'
+import { flush, isSynced, localId, pull } from '../../api/sync'
 import Sheet from '../../components/Sheet'
 import { todayKey } from '../../lib/date'
 import { createId } from '../../lib/format'
@@ -38,9 +38,10 @@ const toParsedReceipt = (response: ReceiptParseRes): ParsedReceipt => ({
   date: response.date,
   store: response.vendor,
   total: response.total,
+  isRuleBased: response.structured_by === 'rule',
   items: response.items.map(({ auto_match: autoMatch, ...line }) => ({
     ...line,
-    match: autoMatch != null ? String(autoMatch) : undefined,
+    match: autoMatch != null ? localId('ing', autoMatch) : undefined,
   })),
 })
 
@@ -92,6 +93,7 @@ export default function ReceiptSheet() {
     raw: '',
     imagePath: '',
   }))
+  const [isRuleBased, setIsRuleBased] = useState(false)
   const [items, setItems] = useState<ReceiptItem[]>([])
   const [plan, setPlan] = useState<ReceiptPlan | null>(null)
   const bodyRef = useRef<HTMLDivElement>(null)
@@ -112,6 +114,7 @@ export default function ReceiptSheet() {
       imagePath,
     })
     setItems(toReceiptItems(store.get(), parsed))
+    setIsRuleBased(!!parsed.isRuleBased)
     setStep('confirm')
   }
 
@@ -230,6 +233,7 @@ export default function ReceiptSheet() {
           image={image}
           meta={meta}
           items={items}
+          isRuleBased={isRuleBased}
           onChangeMeta={(changes) => setMeta({ ...meta, ...changes })}
           onChangeItem={changeItem}
           onRemoveItem={(key) => setItems(items.filter((item) => item.key !== key))}

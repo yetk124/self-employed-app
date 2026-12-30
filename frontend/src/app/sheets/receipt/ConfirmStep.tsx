@@ -16,6 +16,7 @@ interface Props {
   image: string
   meta: ReceiptMeta
   items: ReceiptItem[]
+  isRuleBased: boolean
   onChangeMeta: (changes: Partial<Pick<ReceiptMeta, 'date' | 'store'>>) => void
   onChangeItem: (key: string, field: EditableField, value: string) => void
   onRemoveItem: (key: string) => void
@@ -34,6 +35,7 @@ export default function ConfirmStep({
   image,
   meta,
   items,
+  isRuleBased,
   onChangeMeta,
   onChangeItem,
   onRemoveItem,
@@ -45,6 +47,12 @@ export default function ConfirmStep({
 
   const toggle = (key: string) =>
     setExpandedKeys((keys) => (keys.includes(key) ? keys.filter((other) => other !== key) : [...keys, key]))
+
+  const change = (key: string, field: EditableField, value: string) => {
+    // 고치던 품목은 다른 칸도 이어서 고칠 수 있게 펼친 채로 둔다
+    setExpandedKeys((keys) => (keys.includes(key) ? keys : [...keys, key]))
+    onChangeItem(key, field, value)
+  }
 
   return (
     <>
@@ -72,6 +80,11 @@ export default function ConfirmStep({
           />
         </label>
       </div>
+      {isRuleBased && items.length > 0 && (
+        <p className="banner">
+          이번에는 AI 없이 읽어서 틀린 곳이 많을 수 있어요. 양과 금액을 영수증과 꼭 비교해 주세요.
+        </p>
+      )}
       {items.length > 0 ? (
         <p className={classNames('rc-lead', fixCount > 0 && 'warn')}>
           {fixCount
@@ -91,7 +104,7 @@ export default function ConfirmStep({
             index={index}
             item={item}
             isInvalid={isInvalid}
-            onChange={(field, value) => onChangeItem(item.key, field, value)}
+            onChange={(field, value) => change(item.key, field, value)}
             onRemove={() => onRemoveItem(item.key)}
             onCollapse={() => toggle(item.key)}
           />

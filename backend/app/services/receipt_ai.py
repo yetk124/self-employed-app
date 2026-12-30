@@ -43,7 +43,7 @@ def _parse_item(row: object) -> ParsedItem | None:
     if not isinstance(row, dict):
         return None
     try:
-        qty, unit = normalize_unit(float(row.get("qty") or 1), str(row.get("unit") or "개"))
+        qty, unit = normalize_unit(float(row.get("qty") or 1), str(row.get("unit") or "개"), str(row.get("name") or ""))
         amount = int(float(row.get("amount") or 0))
     except (TypeError, ValueError):
         return None

@@ -32,9 +32,13 @@ export interface ParsedReceipt {
   store: string
   total: number
   items: (ReceiptLine & { match?: string })[]
+  /** 서버가 AI 없이 규칙으로만 읽었는지 */
+  isRuleBased?: boolean
 }
 
 const DATE_PATTERN = /(20\d{2})\s*[.\-/년]\s*(\d{1,2})\s*[.\-/월]\s*(\d{1,2})/
+/** 표 머리글 (품명 단가 수량 금액) */
+const HEADER_PATTERN = /^(?:(?:no|품명|상품명|품목|규격|단가|수량|금액)[\s./|]*)+$/i
 const TOTAL_PATTERN = /합계|총액|총\s?금액/
 const NON_ITEM_PATTERN =
   /합계|총액|총\s?금액|부가세|과세|면세|카드|승인|거스름|받은|현금|포인트|할인|사업자|대표|전화|tel|주소|영수증|단말기|일시|번호|매출/i
@@ -42,17 +46,30 @@ const AMOUNT_PATTERN = /(\d{1,3}(?:,\d{3})+|\d{3,})\s*원?\s*$/
 /** 양파 3kg x2 */
 const MULTIPLIER_PATTERN = /[x×*]\s*(\d+)\s*$/i
 /** 양파 3kg / 양파 3kg 2 */
-const QUANTITY_PATTERN = /(\d+(?:\.\d+)?)\s*(kg|g|ml|l|리터|개|ea|구|봉|팩|모|장|단)(?:\s+(\d{1,3}))?\s*$/i
-/** 양파 2,300 3 (단가, 수량) */
-const PRICE_AND_COUNT_PATTERN = /(?:\d{1,3}(?:,\d{3})+|\d+)\s+(\d{1,3})$/
+const QUANTITY_PATTERN =
+  /(\d+(?:\.\d+)?)\s*(kg|키로|킬로|g|그램|ml|l|리터|근|개|ea|구|봉|팩|모|장|단)\)?(?:\s+(\d{1,3}))?\s*$/i
+/** 양파 3kg 6,900 2 (단가, 수량) */
+const PRICE_AND_COUNT_PATTERN = /(?:^|\s)(?:\d{1,3}(?:,\d{3})+|\d{3,})\s+(\d{1,3})$/
+const MEAT_PATTERN = /고기|돈육|우육|삼겹|목살|갈비|안심|등심|앞다리|뒷다리|사태|닭/
+const LETTER_PATTERN = /\p{L}/u
+const MEAT_GEUN_GRAMS = 600
+const VEGETABLE_GEUN_GRAMS = 400
 const MAX_STORE_NAME_LENGTH = 24
 
 const UNIT_CONVERSIONS: Record<string, { unit: string; factor: number }> = {
   kg: { unit: 'g', factor: 1000 },
+  키로: { unit: 'g', factor: 1000 },
+  킬로: { unit: 'g', factor: 1000 },
+  그램: { unit: 'g', factor: 1 },
   l: { unit: 'ml', factor: 1000 },
   리터: { unit: 'ml', factor: 1000 },
   ea: { unit: '개', factor: 1 },
   구: { unit: '개', factor: 1 },
+}
+
+function convertUnit(unit: string, name: string) {
+  if (unit === '근') return { unit: 'g', factor: MEAT_PATTERN.test(name) ? MEAT_GEUN_GRAMS : VEGETABLE_GEUN_GRAMS }
+  return UNIT_CONVERSIONS[unit] ?? { unit, factor: 1 }
 }
 
 const parseAmount = (text: string) => Number(text.replace(/,/g, ''))
@@ -69,18 +86,17 @@ function parseItemLine(text: string, amount: number): ReceiptLine | null {
   let qty = 1
   let unit = '개'
   let count = Number(takeFromEnd(MULTIPLIER_PATTERN)?.[1] ?? 1)
+  count *= Number(takeFromEnd(PRICE_AND_COUNT_PATTERN)?.[1] ?? 1)
   const quantity = takeFromEnd(QUANTITY_PATTERN)
   if (quantity) {
     qty = Number(quantity[1])
     unit = quantity[2].toLowerCase()
     count *= Number(quantity[3] ?? 1)
-  } else {
-    const priceAndCount = takeFromEnd(PRICE_AND_COUNT_PATTERN)
-    if (priceAndCount) count = Number(priceAndCount[1])
   }
 
-  const conversion = UNIT_CONVERSIONS[unit] ?? { unit, factor: 1 }
+  const conversion = convertUnit(unit, rest)
   const name = rest
+    .replace(/\s*\($/, '')
     .replace(/^[\d\s.*#-]+/, '')
     .replace(/[^\p{L}\p{N}\s()·]/gu, '')
     .trim()
@@ -97,7 +113,10 @@ export function parseReceipt(text: string): ParsedReceipt {
     .split(/\r?\n/)
     .map((line) => line.replace(/\s+/g, ' ').trim())
     .filter(Boolean)
-  for (const line of lines) {
+  /** 이름과 금액이 다른 줄에 있는 영수증의 이름 줄 */
+  let pendingName = ''
+  for (const [index, line] of lines.entries()) {
+    if (HEADER_PATTERN.test(line)) continue
     const amount = line.match(AMOUNT_PATTERN)
     if (amount && TOTAL_PATTERN.test(line)) {
       result.total = parseAmount(amount[1])
@@ -108,9 +127,22 @@ export function parseReceipt(text: string): ParsedReceipt {
       result.store = line
       continue
     }
-    if (!amount || NON_ITEM_PATTERN.test(line)) continue
-    const item = parseItemLine(line.slice(0, amount.index), parseAmount(amount[1]))
+    if (NON_ITEM_PATTERN.test(line)) continue
+    if (!amount) {
+      if (LETTER_PATTERN.test(line)) pendingName = line
+      continue
+    }
+    let itemText = line.slice(0, amount.index).trim()
+    const nextLine = lines[index + 1] ?? ''
+    // 금액만 있는 줄이 이어지면 열별로 읽힌 표라서 어느 이름의 금액인지 알 수 없다
+    const isColumn = AMOUNT_PATTERN.test(nextLine) && !LETTER_PATTERN.test(nextLine)
+    if (pendingName && !isColumn && !LETTER_PATTERN.test(itemText)) {
+      const withoutBarcode = itemText.replace(/^\*?\d{8,}\s*/, '')
+      itemText = `${pendingName} ${withoutBarcode}`
+    }
+    const item = parseItemLine(itemText, parseAmount(amount[1]))
     if (item) result.items.push(item)
+    pendingName = ''
   }
   return result
 }

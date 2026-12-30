@@ -21,7 +21,7 @@ class Settings(BaseSettings):
     # OpenAI 호환 API (Gemini, Groq, OpenAI)
     llm_base_url: str = "https://generativelanguage.googleapis.com/v1beta/openai"
     llm_api_key: str = ""
-    llm_model: str = "gemini-2.0-flash"
+    llm_model: str = "gemini-3.6-flash"
 
     embed_base_url: str = ""
     embed_api_key: str = ""
