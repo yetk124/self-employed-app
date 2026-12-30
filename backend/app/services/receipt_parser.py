@@ -12,15 +12,17 @@ HEADER_PATTERN = re.compile(r"^(?:(?:no|품명|상품명|품목|규격|단가|�
 LETTER_PATTERN = re.compile(r"[^\W\d_]")
 TOTAL_PATTERN = re.compile(r"합계|총액|총\s?금액")
 NON_ITEM_PATTERN = re.compile(
-    r"합계|총액|총\s?금액|부가세|과세|면세|카드|승인|거스름|받은|현금|포인트|할인"
+    r"합계|소계|총액|총\s?금액|부가세|과세|면세|카드|승인|거스름|받은|현금|포인트|할인"
     r"|사업자|대표|전화|tel|주소|영수증|단말기|일시|번호|매출",
     re.I,
 )
 # 서울 성동구 성수이로 118 같은 주소 줄
 ADDRESS_PATTERN = re.compile(r"[가-힣]+(?:시|도|구|군)\s+[가-힣0-9]+(?:로|길|동)(?=\s|\d|$)")
+# 도로명에 숫자가 섞인 주소 (서울시 성동구 아차산로7길 12-3)
+STREET_PATTERN = re.compile(r"(?:^|\s)[가-힣]+(?:시|구|군)\s(?:.*\s)?[가-힣\d]+(?:로|길|동|리)\s*\d+(?:-\d+)?$")
 MULTIPLIER_PATTERN = re.compile(r"[x×*]\s*(\d+)\s*$", re.I)
 QUANTITY_PATTERN = re.compile(
-    r"(\d+(?:\.\d+)?)\s*(kg|키로|킬로|g|그램|ml|l|리터|근|개|ea|구|봉|팩|모|장|단)\)?(?:\s+(\d{1,3}))?\s*$", re.I
+    r"(\d+(?:\.\d+)?)\s*(kg|키로|킬로|g|그램|ml|l|리터|근|개|입|ea|구|봉|팩|모|장|단)\)?(?:\s+(\d{1,3}))?\s*$", re.I
 )
 # 양파 3kg 6,900 2 (단가, 수량)
 UNIT_PRICE_AND_COUNT_PATTERN = re.compile(r"(?:^|\s)(?:\d{1,3}(?:,\d{3})+|\d{3,})\s+(\d{1,3})$")
@@ -73,8 +75,16 @@ def parse_text(text: str) -> ParsedReceipt:
 
     pending_name = ""  # 이름과 금액이 다른 줄에 있는 영수증의 이름 줄
     lines = [line for raw_line in text.splitlines() if (line := re.sub(r"\s+", " ", raw_line).strip())]
+    has_header = False
     for line, next_line in zip(lines, [*lines[1:], ""], strict=True):
-        if HEADER_PATTERN.match(line) or ADDRESS_PATTERN.search(line):
+        if HEADER_PATTERN.match(line):
+            # 표 머리글 위에 있는 가게 정보 줄은 품목이 아니다
+            if " " in line and not has_header:
+                receipt.items.clear()
+                pending_name = ""
+                has_header = True
+            continue
+        if ADDRESS_PATTERN.search(line) or STREET_PATTERN.search(line):
             continue
         amount = AMOUNT_PATTERN.search(line)
         if amount and TOTAL_PATTERN.search(line):
