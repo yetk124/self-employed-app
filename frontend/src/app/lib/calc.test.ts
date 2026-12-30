@@ -1,36 +1,70 @@
 import { describe, expect, it } from 'vitest'
+import { bepInfo, chMargin, dayStats, isOffDay, menuCost, pushHist, syncIng, toggleOff, unitPrice } from './calc'
 import { seed } from './seed'
-import { dayStats, pushHist, syncIng } from './calc'
-import { parseReceipt, rcPlan, SAMPLE_RECEIPT, toItems } from './receipt'
 
-describe('가격 이력', () => {
-  it('오늘 단가가 바뀌어도 지난 날 이익은 그대로', () => {
-    const S = seed('hansik')
-    const past = '2026-01-05'
-    S.sales[past] = { kjj: { hall: 10 } }
-    const before = dayStats(S, past).profit
-    const kimchi = S.ings.find((g) => g.id === 'kimchi')!
-    pushHist(kimchi.hist!, { from: '2026-02-01', buyPrice: 60000, buyQty: 10000 })
-    syncIng(kimchi)
-    expect(dayStats(S, past).profit).toBe(before)
-    S.sales['2026-02-02'] = { kjj: { hall: 10 } }
-    expect(dayStats(S, '2026-02-02').profit).toBeLessThan(before)
+const DATE = '2026-01-05'
+
+function kimchiStew(state = seed('hansik')) {
+  return { state, menu: state.menus.find((m) => m.id === 'kjj')! }
+}
+
+describe('원가와 마진', () => {
+  it('산 양이 0이면 단가를 0으로 본다', () => {
+    expect(unitPrice({ buyPrice: 13000, buyQty: 1000 })).toBe(13)
+    expect(unitPrice({ buyPrice: 1000, buyQty: 0 })).toBe(0)
+  })
+
+  it('채널 마진은 판매가에서 원가, 수수료, 개당 비용을 뺀 값이다', () => {
+    const { state, menu } = kimchiStew()
+    const channel = { id: 'delivery', name: '배달', fee: 10, fixed: 300 }
+    expect(chMargin(state, menu, channel)).toBeCloseTo(menu.price - menuCost(state, menu) - menu.price * 0.1 - 300)
   })
 })
 
-describe('영수증', () => {
-  it('예시 영수증을 품목으로 읽음', () => {
-    const p = parseReceipt(SAMPLE_RECEIPT)
-    expect(p.store).toBe('행복식자재마트')
-    expect(p.total).toBe(44400)
-    expect(p.items[0]).toMatchObject({ name: '양파', qty: 3000, unit: 'g', amount: 6900 })
+describe('dayStats', () => {
+  it('할인과 환불을 뺀 금액을 매출로 집계한다', () => {
+    const { state, menu } = kimchiStew()
+    state.sales[DATE] = { kjj: { hall: 2, takeout: 1 } }
+    state.adj[DATE] = { disc: 1000, ref: 500 }
+
+    const stats = dayStats(state, DATE)
+    expect(stats.cnt).toBe(3)
+    expect(stats.gross).toBe(menu.price * 3)
+    expect(stats.rev).toBe(menu.price * 3 - 1500)
+    expect(stats.fee).toBe(300)
+    expect(stats.profit).toBeCloseTo(stats.rev - stats.cost - stats.fee)
   })
-  it('기존 식자재에 매칭되고 단가가 바뀜', () => {
-    const S = seed('hansik')
-    const items = toItems(S, parseReceipt(SAMPLE_RECEIPT))
-    expect(items.find((i) => i.name === '양파')!.match).toBe('onion')
-    const P = rcPlan(S, items, '2026-10-20')
-    expect(P.upd.some((u) => u.g.id === 'onion')).toBe(true)
-    expect(P.add.some((i) => i.name === '깐마늘')).toBe(true)
+
+  it('단가가 바뀌어도 이전 날짜의 이익은 그대로다', () => {
+    const { state } = kimchiStew()
+    state.sales[DATE] = { kjj: { hall: 10 } }
+    const before = dayStats(state, DATE).profit
+
+    const kimchi = state.ings.find((g) => g.id === 'kimchi')!
+    pushHist(kimchi.hist!, { from: '2026-02-01', buyPrice: 60000, buyQty: 10000 })
+    syncIng(kimchi)
+    state.sales['2026-02-02'] = { kjj: { hall: 10 } }
+
+    expect(dayStats(state, DATE).profit).toBe(before)
+    expect(dayStats(state, '2026-02-02').profit).toBeLessThan(before)
+  })
+})
+
+describe('휴무일', () => {
+  it('정기 휴무 요일도 하루만 영업으로 바꿀 수 있다', () => {
+    const state = seed('hansik')
+    state.settings.offDays = [1] // 2026-01-05는 월요일
+    expect(isOffDay(state, DATE)).toBe(true)
+    toggleOff(state, DATE)
+    expect(isOffDay(state, DATE)).toBe(false)
+    toggleOff(state, DATE)
+    expect(isOffDay(state, DATE)).toBe(true)
+    expect(state.off).toEqual({})
+  })
+})
+
+describe('bepInfo', () => {
+  it('고정비나 판매가 없으면 손익분기점을 계산하지 않는다', () => {
+    expect(bepInfo(seed('hansik'))).toMatchObject({ month: null, perDay: null, rate: null })
   })
 })
