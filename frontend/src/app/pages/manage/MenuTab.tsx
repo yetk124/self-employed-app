@@ -133,8 +133,47 @@ function CostWarning({ item, limit }: { item: MenuMetrics; limit: number }) {
   )
 }
 
+const SORT_OPTIONS = [
+  { value: 'monthlyProfit', label: '이번 달 많이 남긴 순' },
+  { value: 'costRate', label: '원가율 높은 순' },
+] as const
+
+type SortKey = (typeof SORT_OPTIONS)[number]['value']
+
+function SortMenu({ value, onChange }: { value: SortKey; onChange: (value: SortKey) => void }) {
+  const [isOpen, setIsOpen] = useState(false)
+  return (
+    <div className="rd-sort" onKeyDown={(event) => event.key === 'Escape' && setIsOpen(false)}>
+      <button className="rd-sortbtn" aria-expanded={isOpen} onClick={() => setIsOpen(!isOpen)}>
+        {SORT_OPTIONS.find((option) => option.value === value)?.label}
+        <Icon name="chevronDown" />
+      </button>
+      {isOpen && (
+        <>
+          <div className="rd-sort-back" onClick={() => setIsOpen(false)} />
+          <ul className="rd-sort-menu">
+            {SORT_OPTIONS.map((option) => (
+              <li key={option.value}>
+                <button
+                  aria-pressed={option.value === value}
+                  onClick={() => {
+                    onChange(option.value)
+                    setIsOpen(false)
+                  }}
+                >
+                  {option.label}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </div>
+  )
+}
+
 function MenuList({ menus, limit }: { menus: MenuMetrics[]; limit: number }) {
-  const [sortBy, setSortBy] = useState<'monthlyProfit' | 'costRate'>('monthlyProfit')
+  const [sortBy, setSortBy] = useState<SortKey>('monthlyProfit')
   const isProfitOrder = sortBy === 'monthlyProfit'
   const sorted = [...menus].sort((a, b) => b[sortBy] - a[sortBy])
 
@@ -144,10 +183,7 @@ function MenuList({ menus, limit }: { menus: MenuMetrics[]; limit: number }) {
         <h2 className="rd-h2" id="h-menus">
           메뉴 {menus.length}개
         </h2>
-        <button className="rd-sortbtn" onClick={() => setSortBy(isProfitOrder ? 'costRate' : 'monthlyProfit')}>
-          {isProfitOrder ? '이번 달 많이 남긴 순' : '원가율 높은 순'}
-          <Icon name="chevronDown" />
-        </button>
+        <SortMenu value={sortBy} onChange={setSortBy} />
       </div>
       <div className="rd-list">
         {sorted.map((item, index) => (

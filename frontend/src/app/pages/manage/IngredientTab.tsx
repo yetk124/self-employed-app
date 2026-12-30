@@ -35,22 +35,19 @@ export default function IngredientTab() {
 function ScanCard() {
   const { openReceipt } = useUi()
   return (
-    <button
-      className="rd-card"
-      style={{ display: 'flex', alignItems: 'center', gap: 14, padding: 18, textAlign: 'left' }}
-      onClick={openReceipt}
-    >
-      <span className="rd-scan-ic" aria-hidden="true">
-        <Icon name="scan" width={28} height={28} />
-      </span>
-      <span style={{ flex: 1, minWidth: 0 }}>
-        <span style={{ display: 'block', ...titleStyle, color: 'var(--rd-ink)' }}>영수증 찍어서 단가 바꾸기</span>
-        <span style={{ display: 'block', fontSize: 12.5, color: 'var(--rd-mut2)', marginTop: 2 }}>
-          찍으면 품목·가격을 자동으로 읽어요
+    <div className="rd-card" style={{ padding: 16 }}>
+      <button className="rd-scan-hero" onClick={openReceipt}>
+        <span>
+          <b>
+            영수증 찍으면
+            <br />
+            단가가 바뀌어요
+          </b>
+          <small>지금 찍어보기 ›</small>
         </span>
-      </span>
-      <Icon name="chevron" width={20} height={20} style={{ color: 'var(--rd-faint)', flex: 'none' }} />
-    </button>
+        <img src="/icons/3d/receipt.png" width="108" height="108" alt="" />
+      </button>
+    </div>
   )
 }
 

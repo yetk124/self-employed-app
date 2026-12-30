@@ -1146,6 +1146,51 @@ body {
 .rd-sortbtn svg {
   width: 16px;
   height: 16px;
+  transition: rotate 0.15s;
+}
+.rd-sortbtn[aria-expanded='true'] svg {
+  rotate: 180deg;
+}
+.rd-sort {
+  position: relative;
+}
+.rd-sort-back {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+}
+.rd-sort-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 21;
+  width: max-content;
+  min-width: 180px;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  border-radius: 16px;
+  background: var(--rd-card);
+  box-shadow: 0 10px 30px rgba(33, 27, 25, 0.16);
+}
+.rd-sort-menu button {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  padding: 12px;
+  border-radius: 11px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--rd-ink2);
+}
+.rd-sort-menu button[aria-pressed='true'] {
+  background: var(--rd-coral-w);
+  font-weight: 800;
+  color: var(--rd-coral-t);
+}
+.rd-sort-menu button[aria-pressed='true']::after {
+  content: '✓';
 }
 .rd-search {
   height: 46px;
@@ -2932,7 +2977,7 @@ button,
   transition-duration: 0.04s;
 }
 /* 화면 폭을 채우는 긴 버튼·줄은 조금만 */
-#root :is(.rd-row, .rd-card, .rd-cta, .rd-ban-row button):active:not(:disabled) {
+#root :is(button.rd-row, button.rd-card, button.rd-cta, .rd-ban-row button):active:not(:disabled) {
   scale: 0.98;
 }
 
@@ -2975,4 +3020,40 @@ button,
 }
 .rc-match small {
   color: var(--rd-mut);
+}
+
+/* 식자재 탭 영수증 배너 */
+.rd-scan-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 136px;
+  padding: 12px 14px 12px 20px;
+  border-radius: 22px;
+  background: var(--rd-coral-w);
+  box-shadow: 0 8px 20px rgba(201, 67, 74, 0.14);
+  text-align: left;
+}
+.rd-scan-hero b {
+  display: block;
+  font-family: var(--display);
+  font-size: 19px;
+  font-weight: 800;
+  line-height: 1.35;
+  color: var(--rd-ink);
+}
+.rd-scan-hero small {
+  display: block;
+  margin-top: 6px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #a8323a;
+}
+.rd-scan-hero img {
+  flex: none;
+  object-fit: contain;
+  rotate: 6deg;
+  filter: drop-shadow(0 10px 10px rgba(120, 30, 30, 0.22));
 }
