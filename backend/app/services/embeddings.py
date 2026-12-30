@@ -1,8 +1,7 @@
-"""글자 → 벡터 (RAG 검색용).
+"""식자재 이름 임베딩.
 
-- EMBED_API_KEY·EMBED_MODEL 이 있으면 OpenAI 호환 /embeddings API 를 불러요.
-- 없으면 로컬 '글자 n-gram 해시 벡터'로 대신 (무료, 오프라인). 한글 식자재 이름처럼 짧은 글자엔 이것도 꽤 잘 맞아요.
-최적화 실험: scripts/eval_matching.py 로 두 방식의 정확도를 비교할 수 있어요.
+임베딩 API 가 설정돼 있지 않으면 글자 n-gram 해시 벡터를 쓴다. 두 방식의 정확도는
+scripts/eval_matching.py 로 비교한다.
 """
 
 import hashlib
@@ -14,50 +13,48 @@ import httpx
 from ..config import get_settings
 
 LOCAL_MODEL = "local-ngram-256"
-DIM = 256
+LOCAL_DIMENSIONS = 256
 
 
 def model_name() -> str:
-    s = get_settings()
-    return s.embed_model if s.embed_on else LOCAL_MODEL
+    settings = get_settings()
+    return settings.embed_model if settings.embedding_enabled else LOCAL_MODEL
 
 
-def clean(t: str) -> str:
-    """괄호 안 설명·숫자·단위를 빼고 비교 (예: '양파(국내산) 3kg망' → '양파 망')"""
-    t = re.sub(r"\(.*?\)|\[.*?\]", " ", str(t))
-    t = re.sub(r"\d+(\.\d+)?\s*(kg|g|ml|l|개|구|봉|팩|모|장|단|망|박스|box)?", " ", t, flags=re.I)
-    return re.sub(r"\s+", " ", t).strip().lower()
+def normalize_name(name: str) -> str:
+    """비교에 방해되는 괄호 설명과 수량을 뺀다. '양파(국내산) 3kg' → '양파'"""
+    name = re.sub(r"\(.*?\)|\[.*?\]", " ", name)
+    name = re.sub(r"\d+(\.\d+)?\s*(kg|g|ml|l|개|구|봉|팩|모|장|단|망|박스|box)?", " ", name, flags=re.I)
+    return re.sub(r"\s+", " ", name).strip().lower()
 
 
-def _local(text: str) -> list[float]:
-    s = clean(text).replace(" ", "")
-    v = [0.0] * DIM
-    grams = [s[i : i + n] for n in (1, 2, 3) for i in range(len(s) - n + 1)] or [s]
-    for g in grams:
-        h = int(hashlib.md5(g.encode()).hexdigest(), 16)
-        v[h % DIM] += 1.0 + 0.5 * (len(g) - 1)  # 긴 조각에 가중치
-    n = math.sqrt(sum(x * x for x in v)) or 1.0
-    return [x / n for x in v]
+def _embed_locally(text: str) -> list[float]:
+    chars = normalize_name(text).replace(" ", "")
+    ngrams = [chars[i : i + n] for n in (1, 2, 3) for i in range(len(chars) - n + 1)] or [chars]
+    vector = [0.0] * LOCAL_DIMENSIONS
+    for ngram in ngrams:
+        bucket = int(hashlib.md5(ngram.encode()).hexdigest(), 16) % LOCAL_DIMENSIONS
+        vector[bucket] += 1.0 + 0.5 * (len(ngram) - 1)  # 길게 겹칠수록 가중치를 준다
+    norm = math.hypot(*vector) or 1.0
+    return [value / norm for value in vector]
 
 
 def embed(texts: list[str]) -> list[list[float]]:
-    s = get_settings()
-    if not s.embed_on:
-        return [_local(t) for t in texts]
-    r = httpx.post(
-        s.embed_base_url.rstrip("/") + "/embeddings",
-        headers={"Authorization": f"Bearer {s.embed_api_key}"},
-        json={"model": s.embed_model, "input": [clean(t) or t for t in texts]},
+    settings = get_settings()
+    if not settings.embedding_enabled:
+        return [_embed_locally(text) for text in texts]
+    response = httpx.post(
+        settings.embed_base_url.rstrip("/") + "/embeddings",
+        headers={"Authorization": f"Bearer {settings.embed_api_key}"},
+        json={"model": settings.embed_model, "input": [normalize_name(text) or text for text in texts]},
         timeout=20,
     )
-    r.raise_for_status()
-    return [d["embedding"] for d in r.json()["data"]]
+    response.raise_for_status()
+    return [row["embedding"] for row in response.json()["data"]]
 
 
-def cosine(a: list[float], b: list[float]) -> float:
+def cosine_similarity(a: list[float], b: list[float]) -> float:
     if not a or not b or len(a) != len(b):
         return 0.0
-    dot = sum(x * y for x, y in zip(a, b, strict=True))
-    na = math.sqrt(sum(x * x for x in a)) or 1.0
-    nb = math.sqrt(sum(y * y for y in b)) or 1.0
-    return dot / (na * nb)
+    norm = (math.hypot(*a) or 1.0) * (math.hypot(*b) or 1.0)
+    return sum(x * y for x, y in zip(a, b, strict=True)) / norm

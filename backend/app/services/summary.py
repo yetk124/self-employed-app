@@ -1,7 +1,4 @@
-"""홈 '이번 주 인사이트' AI 요약.
-숫자는 stats.week_facts 가 SQL 로 계산하고, LLM 은 그 숫자로 문장만 만들어요 (숫자를 지어내지 않게).
-하루 1번 만들어 daily_summaries 에 저장 → 다시 부르면 저장된 걸 줌.
-"""
+"""주간 요약 문장. 수치는 서버에서 계산하고 LLM 은 문장만 만든다."""
 
 from datetime import date
 
@@ -9,47 +6,56 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..config import get_settings
-from ..models import DailySummary, Menu, Store
+from ..models import DailySummary, Store
 from .llm import chat
-from .pricing import PriceBook
-from .stats import week_facts
+from .pricing import COST_RATE_WARNING, PriceBook
+from .stats import weekly_facts
 
-SYSTEM = """너는 식당 사장님에게 이번 주 장사를 2~3문장으로 알려 주는 도우미야.
+SYSTEM_PROMPT = """너는 식당 사장님에게 이번 주 장사를 2~3문장으로 알려 주는 도우미야.
 받은 숫자만 써. 숫자를 바꾸거나 새로 만들지 마. 반말 말고 '~해요' 체로, 제안은 1개만."""
 
 
-def _rule(f: dict) -> str:
-    parts = []
-    if f.get("week_change_pct") is not None:
-        c = f["week_change_pct"]
-        parts.append(f"이번 주 매출은 지난주 같은 기간보다 {abs(c)}% {'늘었어요' if c >= 0 else '줄었어요'}.")
-    if f.get("best_menu"):
-        parts.append(f"가장 많이 남긴 메뉴는 {f['best_menu']}예요.")
-    if f.get("warn_menus"):
-        parts.append(f"{', '.join(f['warn_menus'])} 원가율이 40%를 넘어요. 가격이나 양을 점검해 보세요.")
-    elif not f.get("today_entered"):
-        parts.append("영업이 끝나면 오늘 판매를 입력해 주세요.")
-    return " ".join(parts) or "판매를 입력하면 이번 주 흐름을 알려 드려요."
+def get_summary(db: Session, store: Store, day: date, refresh: bool = False) -> DailySummary:
+    query = select(DailySummary).where(DailySummary.store_id == store.id, DailySummary.date == day)
+    summary = db.scalars(query).first()
+    if summary and not refresh:
+        return summary
 
+    facts = {**weekly_facts(db, store, day), "warn_menus": _high_cost_menus(db, store)}
+    generated = chat(SYSTEM_PROMPT, f"이번 주 숫자: {facts}", max_tokens=200)
 
-def get_summary(db: Session, store: Store, d: date, refresh: bool = False) -> DailySummary:
-    row = db.scalars(select(DailySummary).where(DailySummary.store_id == store.id, DailySummary.date == d)).first()
-    if row and not refresh:
-        return row
-    facts = week_facts(db, store, d)
-    book = PriceBook(db, store)
-    facts["warn_menus"] = [
-        m.name
-        for m in db.scalars(select(Menu).where(Menu.store_id == store.id, Menu.archived.is_(False)))
-        if m.price and book.menu_cost_now(m) / m.price >= 0.4
-    ]
-    text = chat(SYSTEM, f"이번 주 숫자: {facts}", max_tokens=200)
-    src, model = ("llm", get_settings().llm_model) if text else ("rule", None)
-    text = (text or _rule(facts)).strip()
-    if row:
-        row.text, row.facts, row.source, row.model = text, facts, src, model
-    else:
-        row = DailySummary(store_id=store.id, date=d, text=text, facts=facts, source=src, model=model)
-        db.add(row)
+    if not summary:
+        summary = DailySummary(store_id=store.id, date=day)
+        db.add(summary)
+    summary.text = (generated or _fallback_text(facts)).strip()
+    summary.facts = facts
+    summary.source = "llm" if generated else "rule"
+    summary.model = get_settings().llm_model if generated else None
     db.commit()
-    return row
+    return summary
+
+
+def _high_cost_menus(db: Session, store: Store) -> list[str]:
+    prices = PriceBook(db, store)
+    return [
+        menu.name
+        for menu in prices.active_menus
+        if menu.price and prices.current_menu_cost(menu) / menu.price >= COST_RATE_WARNING
+    ]
+
+
+def _fallback_text(facts: dict) -> str:
+    """LLM 을 쓸 수 없을 때의 요약"""
+    sentences = []
+    change = facts["week_change_pct"]
+    if change is not None:
+        direction = "늘었어요" if change >= 0 else "줄었어요"
+        sentences.append(f"이번 주 매출은 지난주 같은 기간보다 {abs(change)}% {direction}.")
+    if facts["best_menu"]:
+        sentences.append(f"가장 많이 남긴 메뉴는 {facts['best_menu']}예요.")
+    if facts["warn_menus"]:
+        menus = ", ".join(facts["warn_menus"])
+        sentences.append(f"{menus} 원가율이 40%를 넘어요. 가격이나 양을 점검해 보세요.")
+    elif not facts["today_entered"]:
+        sentences.append("영업이 끝나면 오늘 판매를 입력해 주세요.")
+    return " ".join(sentences) or "판매를 입력하면 이번 주 흐름을 알려 드려요."

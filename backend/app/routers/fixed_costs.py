@@ -1,58 +1,65 @@
-"""고정비: 월세·관리비처럼 매달 나가는 돈 (낸 날 전액이 그달 지출)"""
-
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Query
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..database import get_db
-from ..deps import current_store
+from ..deps import CurrentStore, DbSession
 from ..errors import not_found
 from ..models import FixedCost, Store
-from ..schemas import FixedIn, FixedUpdate
+from ..schemas import FixedCostCreate, FixedCostUpdate
+from ..serializers import serialize_fixed_cost
 
 router = APIRouter(prefix="/fixed-costs", tags=["고정비"])
 
 
-def dto(f: FixedCost) -> dict:
-    return {"id": f.id, "name": f.name, "amount": f.amount, "paid_on": f.paid_on.isoformat()}
-
-
-def _get(db: Session, st: Store, fid: int) -> FixedCost:
-    f = db.get(FixedCost, fid)
-    if not f or f.store_id != st.id:
+def _get_fixed_cost(db: Session, store: Store, fixed_cost_id: int) -> FixedCost:
+    fixed_cost = db.get(FixedCost, fixed_cost_id)
+    if not fixed_cost or fixed_cost.store_id != store.id:
         raise not_found("고정비")
-    return f
+    return fixed_cost
 
 
 @router.get("")
-def list_fixed(month: str | None = Query(default=None, pattern=r"^\d{4}-\d{2}$"), st: Store = Depends(current_store), db: Session = Depends(get_db)):
-    """month 를 주면 그 달만 + 합계·테이블당 고정비, 빼면 전체(최근 순)"""
-    rows = list(db.scalars(select(FixedCost).where(FixedCost.store_id == st.id).order_by(FixedCost.paid_on.desc())))
-    if month:
-        rows = [f for f in rows if f.paid_on.isoformat()[:7] == month]
-    total = sum(f.amount for f in rows)
-    return {"month": month, "total": total, "per_table": round(total / st.tables) if month and st.tables else None, "items": [dto(f) for f in rows]}
+def list_fixed_costs(
+    store: CurrentStore,
+    db: DbSession,
+    month: str | None = Query(default=None, pattern=r"^\d{4}-\d{2}$"),
+):
+    """고정비 목록과 합계. month 가 없으면 전체 기간을 조회한다."""
+    query = select(FixedCost).where(FixedCost.store_id == store.id).order_by(FixedCost.paid_on.desc())
+    fixed_costs = [f for f in db.scalars(query) if not month or f.paid_on.strftime("%Y-%m") == month]
+    total = sum(f.amount for f in fixed_costs)
+    return {
+        "month": month,
+        "total": total,
+        "per_table": round(total / store.tables) if month and store.tables else None,
+        "items": [serialize_fixed_cost(f) for f in fixed_costs],
+    }
 
 
 @router.post("", status_code=201)
-def add_fixed(b: FixedIn, st: Store = Depends(current_store), db: Session = Depends(get_db)):
-    f = FixedCost(store_id=st.id, name=b.name.strip(), amount=b.amount, paid_on=b.paid_on)
-    db.add(f)
+def create_fixed_cost(payload: FixedCostCreate, store: CurrentStore, db: DbSession):
+    fixed_cost = FixedCost(
+        store_id=store.id,
+        name=payload.name.strip(),
+        amount=payload.amount,
+        paid_on=payload.paid_on,
+    )
+    db.add(fixed_cost)
     db.commit()
-    return dto(f)
+    return serialize_fixed_cost(fixed_cost)
 
 
-@router.put("/{fid}")
-def put_fixed(fid: int, b: FixedUpdate, st: Store = Depends(current_store), db: Session = Depends(get_db)):
-    f = _get(db, st, fid)
-    for k, v in b.model_dump(exclude_unset=True).items():
-        setattr(f, k, v)
+@router.put("/{fixed_cost_id}")
+def update_fixed_cost(fixed_cost_id: int, payload: FixedCostUpdate, store: CurrentStore, db: DbSession):
+    fixed_cost = _get_fixed_cost(db, store, fixed_cost_id)
+    for field, value in payload.model_dump(exclude_unset=True).items():
+        setattr(fixed_cost, field, value)
     db.commit()
-    return {"ok": True, **dto(f)}
+    return {"ok": True, **serialize_fixed_cost(fixed_cost)}
 
 
-@router.delete("/{fid}")
-def del_fixed(fid: int, st: Store = Depends(current_store), db: Session = Depends(get_db)):
-    db.delete(_get(db, st, fid))
+@router.delete("/{fixed_cost_id}")
+def delete_fixed_cost(fixed_cost_id: int, store: CurrentStore, db: DbSession):
+    db.delete(_get_fixed_cost(db, store, fixed_cost_id))
     db.commit()
     return {"ok": True}

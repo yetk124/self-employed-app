@@ -1,12 +1,11 @@
-"""홈·장부·지표 계산. 프론트 lib/calc.ts 와 같은 규칙이에요.
+"""홈·장부·지표 집계. 앱의 lib/calc.ts 와 계산 규칙이 같아야 한다.
 
-- 매출(순매출) = 총매출 − 할인 − 환불
+- 매출 = 총매출 − 할인 − 환불
 - 지출 = 식자재 원가 + 채널 수수료·포장비 + 고정비(낸 날 전액)
-- 원가는 sales 에 저장된 스냅샷(unit_cost)을 써요.
 """
 
 import calendar
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 
@@ -15,372 +14,493 @@ from sqlalchemy.orm import Session
 
 from ..models import Channel, DailyAdjustment, FixedCost, Menu, OffDay, Receipt, Sale, Store
 
-HOUR_W = {11: 8, 12: 16, 13: 12, 14: 5, 15: 3, 16: 3, 17: 7, 18: 13, 19: 14, 20: 10, 21: 5, 22: 3}
+ONE_DAY = timedelta(days=1)
+ONE_WEEK = timedelta(days=7)
+
+# 시간대별 판매 기록이 없어 일반적인 식당의 방문 분포로 시간대 비중을 추정한다
+HOURLY_WEIGHT = {11: 8, 12: 16, 13: 12, 14: 5, 15: 3, 16: 3, 17: 7, 18: 13, 19: 14, 20: 10, 21: 5, 22: 3}
+TIME_SLOTS = {"lunch": (11, 14), "dinner": (17, 21)}
+
+DEFAULT_TABLES = 12
+MENUS_PER_TABLE_VISIT = 2  # 회전율 추정용: 홀 메뉴 2개를 테이블 이용 1회로 본다
 
 
-def dim(y: int, m: int) -> int:
-    return calendar.monthrange(y, m)[1]
+def days_in_month(year: int, month: int) -> int:
+    return calendar.monthrange(year, month)[1]
 
 
-def days_between(a: date, b: date) -> list[date]:
-    return [a + timedelta(n) for n in range((b - a).days + 1)] if b >= a else []
+def month_range(year: int, month: int) -> tuple[date, date]:
+    return date(year, month, 1), date(year, month, days_in_month(year, month))
 
 
-def month_of(s: str | None) -> tuple[int, int]:
-    if s:
-        y, m = s.split("-")
-        return int(y), int(m)
-    t = date.today()
-    return t.year, t.month
+def previous_month(year: int, month: int) -> tuple[int, int]:
+    return (year, month - 1) if month > 1 else (year - 1, 12)
+
+
+def date_range(start: date, end: date) -> list[date]:
+    return [start + timedelta(days=n) for n in range((end - start).days + 1)]
+
+
+def weekday_from_sunday(day: date) -> int:
+    """앱과 같은 요일 번호 (0=일요일)"""
+    return day.isoweekday() % 7
+
+
+def _parse_month(month: str | None) -> tuple[int, int]:
+    if month:
+        year, month_number = month.split("-")
+        return int(year), int(month_number)
+    today = date.today()
+    return today.year, today.month
 
 
 @dataclass
-class Day:
+class DayStats:
     gross: float = 0
     discount: int = 0
     refund: int = 0
     cost: float = 0
     fee: float = 0
-    cnt: int = 0
-    hall: int = 0
-    per: dict[int, int] = field(default_factory=dict)  # 메뉴 id → 개수
-    profit_per: dict[int, float] = field(default_factory=dict)
+    count: int = 0
+    hall_count: int = 0
+    menu_counts: Counter[int] = field(default_factory=Counter)
+    menu_profits: dict[int, float] = field(default_factory=lambda: defaultdict(float))
+
+    @property
+    def revenue(self) -> float:
+        return self.gross - self.discount - self.refund
+
+    def add_sale(self, sale: Sale, is_hall: bool) -> None:
+        self.gross += sale.unit_price * sale.qty
+        self.cost += sale.unit_cost * sale.qty
+        self.fee += sale.fee * sale.qty
+        self.count += sale.qty
+        if is_hall:
+            self.hall_count += sale.qty
+        self.menu_counts[sale.menu_id] += sale.qty
+        self.menu_profits[sale.menu_id] += (sale.unit_price - sale.unit_cost - sale.fee) * sale.qty
+
+
+@dataclass
+class PeriodStats:
+    gross: float = 0
+    discount: int = 0
+    refund: int = 0
+    cost: float = 0
+    fee: float = 0
+    fixed_cost: float = 0
+    fixed_cost_estimated: bool = False
+    count: int = 0
+    hall_count: int = 0
+    open_days: int = 0
+    menu_counts: Counter[int] = field(default_factory=Counter)
 
     @property
     def revenue(self) -> float:
         return self.gross - self.discount - self.refund
 
     @property
-    def profit(self) -> float:
-        return self.revenue - self.cost - self.fee
+    def gross_profit(self) -> float:
+        return self.revenue - self.cost
+
+    @property
+    def net_profit(self) -> float:
+        return self.gross_profit - self.fee - self.fixed_cost
+
+    @property
+    def contribution_rate(self) -> float:
+        """공헌이익률 = (매출 − 변동비) ÷ 매출"""
+        return (self.revenue - self.cost - self.fee) / self.revenue if self.revenue > 0 else 0
+
+    @property
+    def cost_rate(self) -> float | None:
+        return round(self.cost / self.revenue * 100, 1) if self.revenue > 0 else None
+
+    @property
+    def average_order_value(self) -> int:
+        return round(self.revenue / self.count) if self.count else 0
+
+    def add_day(self, day: DayStats) -> None:
+        self.gross += day.gross
+        self.discount += day.discount
+        self.refund += day.refund
+        self.cost += day.cost
+        self.fee += day.fee
+        self.count += day.count
+        self.hall_count += day.hall_count
+        self.menu_counts += day.menu_counts
 
 
 class StoreData:
-    """기간 안의 판매·할인·휴무·고정비를 한 번에 읽어 둠"""
+    """집계에 필요한 기간의 판매·할인·휴무·고정비를 한 번에 읽어 둔다."""
 
     def __init__(self, db: Session, store: Store, start: date, end: date):
-        self.store, self.start, self.end = store, start, end
-        chans = list(db.scalars(select(Channel).where(Channel.store_id == store.id).order_by(Channel.id)))
-        hall = next((c.id for c in chans if c.name == "홀"), chans[0].id if chans else None)
-        self.days: dict[date, Day] = defaultdict(Day)
-        for s in db.scalars(select(Sale).where(Sale.store_id == store.id, Sale.date >= start, Sale.date <= end)):
-            d = self.days[s.date]
-            d.gross += s.unit_price * s.qty
-            d.cost += s.unit_cost * s.qty
-            d.fee += s.fee * s.qty
-            d.cnt += s.qty
-            if s.channel_id == hall:
-                d.hall += s.qty
-            d.per[s.menu_id] = d.per.get(s.menu_id, 0) + s.qty
-            d.profit_per[s.menu_id] = d.profit_per.get(s.menu_id, 0) + (s.unit_price - s.unit_cost - s.fee) * s.qty
-        for a in db.scalars(select(DailyAdjustment).where(DailyAdjustment.store_id == store.id, DailyAdjustment.date >= start, DailyAdjustment.date <= end)):
-            self.days[a.date].discount += a.discount
-            self.days[a.date].refund += a.refund
-        self.off = {o.date: o.status for o in db.scalars(select(OffDay).where(OffDay.store_id == store.id))}
-        self.fixed = list(db.scalars(select(FixedCost).where(FixedCost.store_id == store.id)))
-        self.menus = {m.id: m for m in db.scalars(select(Menu).where(Menu.store_id == store.id))}
+        self.store = store
+        self.days = self._load_days(db, store, start, end)
+        self.off_days = {
+            off_day.date: off_day.status for off_day in db.scalars(select(OffDay).where(OffDay.store_id == store.id))
+        }
+        self.fixed_costs = db.scalars(select(FixedCost).where(FixedCost.store_id == store.id)).all()
+        self.menu_names = dict(db.execute(select(Menu.id, Menu.name).where(Menu.store_id == store.id)).all())
 
-    def day(self, d: date) -> Day:
-        return self.days.get(d) or Day()
+    @staticmethod
+    def _load_days(db: Session, store: Store, start: date, end: date) -> dict[date, DayStats]:
+        channels = db.scalars(select(Channel).where(Channel.store_id == store.id).order_by(Channel.id)).all()
+        hall = next((channel for channel in channels if channel.name == "홀"), channels[0] if channels else None)
+        hall_id = hall.id if hall else None
 
-    def is_off(self, d: date) -> bool:
-        o = self.off.get(d)
-        if o == "open":
-            return False
-        if o == "off":
-            return True
-        return ((d.weekday() + 1) % 7) in (self.store.off_weekdays or [])  # 파이썬 월=0 → 일=0 기준으로
+        days: dict[date, DayStats] = defaultdict(DayStats)
+        sales = select(Sale).where(Sale.store_id == store.id, Sale.date.between(start, end))
+        for sale in db.scalars(sales):
+            days[sale.date].add_sale(sale, is_hall=sale.channel_id == hall_id)
+        adjustments = select(DailyAdjustment).where(
+            DailyAdjustment.store_id == store.id, DailyAdjustment.date.between(start, end)
+        )
+        for adjustment in db.scalars(adjustments):
+            days[adjustment.date].discount += adjustment.discount
+            days[adjustment.date].refund += adjustment.refund
+        return days
 
-    def is_open(self, d: date) -> bool:
-        return self.day(d).cnt > 0 or not self.is_off(d)
+    def day(self, day: date) -> DayStats:
+        return self.days.get(day) or DayStats()
 
-    def fixed_between(self, a: date, b: date) -> int:
-        return sum(f.amount for f in self.fixed if a <= f.paid_on <= b)
+    def is_off(self, day: date) -> bool:
+        status = self.off_days.get(day)
+        if status:
+            return status == "off"
+        return weekday_from_sunday(day) in (self.store.off_weekdays or [])
 
-    def month_fixed(self, y: int, m: int) -> tuple[int, bool]:
-        """그 달 고정비. 없으면 지난달 값을 추정으로 씀"""
-        v = self.fixed_between(date(y, m, 1), date(y, m, dim(y, m)))
-        if v:
-            return v, False
-        py, pm = (y, m - 1) if m > 1 else (y - 1, 12)
-        pv = self.fixed_between(date(py, pm, 1), date(py, pm, dim(py, pm)))
-        return pv, pv > 0
+    def is_open(self, day: date) -> bool:
+        """휴무일이라도 판매가 있으면 영업한 날로 본다."""
+        return self.day(day).count > 0 or not self.is_off(day)
 
-    def month_sum(self, y: int, m: int, upto: int | None) -> dict:
-        last = min(upto or dim(y, m), dim(y, m))
+    def fixed_costs_between(self, start: date, end: date) -> int:
+        return sum(f.amount for f in self.fixed_costs if start <= f.paid_on <= end)
+
+    def monthly_fixed_cost(self, year: int, month: int) -> tuple[int, bool]:
+        """(금액, 추정 여부). 아직 입력하지 않은 달은 지난달 금액으로 추정한다."""
+        amount = self.fixed_costs_between(*month_range(year, month))
+        if amount:
+            return amount, False
+        previous = self.fixed_costs_between(*month_range(*previous_month(year, month)))
+        return previous, previous > 0
+
+    def summarize_month(self, year: int, month: int, last_day: int | None = None) -> dict:
+        first, last = month_range(year, month)
+        if last_day:
+            last = min(last, first + timedelta(days=last_day - 1))
+        days = [self.day(day) for day in date_range(first, min(last, date.today()))]
+        revenue = sum(day.revenue for day in days)
+        fixed = self.fixed_costs_between(first, last)
+        spend = sum(day.cost for day in days) + sum(day.fee for day in days) + fixed
+        return {
+            "revenue": round(revenue),
+            "spend": round(spend),
+            "profit": round(revenue - spend),
+            "fixed": fixed,
+        }
+
+    def summarize_days(self, days: list[date], fixed_cost_on_paid_date: bool = False) -> PeriodStats:
+        """기간 합계. 고정비는 하루치로 나눠 더하고, fixed_cost_on_paid_date 면 낸 날 전액으로 더한다."""
+        stats = PeriodStats()
         today = date.today()
-        rev = cost = fee = 0.0
-        for d in days_between(date(y, m, 1), date(y, m, last)):
-            if d > today:
-                break
-            x = self.day(d)
-            rev += x.revenue
-            cost += x.cost
-            fee += x.fee
-        fixed = self.fixed_between(date(y, m, 1), date(y, m, last))
-        spend = cost + fee + fixed
-        return {"revenue": round(rev), "spend": round(spend), "profit": round(rev - spend), "fixed": fixed}
-
-    def range_sum(self, keys: list[date], cash: bool = False) -> dict:
-        """지표용 합계 (프론트 mxSum 과 같음)"""
-        today = date.today()
-        t = {"gross": 0.0, "discount": 0, "refund": 0, "cogs": 0.0, "fee": 0.0, "cnt": 0, "hall": 0, "fixed": 0.0, "fix_est": False, "days": 0}
-        per: dict[int, int] = defaultdict(int)
-        for d in keys:
-            if d > today:
+        for day in days:
+            if day > today:
                 continue
-            x = self.day(d)
-            if x.cnt or not self.is_off(d):
-                t["days"] += 1
-            t["gross"] += x.gross
-            t["discount"] += x.discount
-            t["refund"] += x.refund
-            t["cogs"] += x.cost
-            t["fee"] += x.fee
-            t["cnt"] += x.cnt
-            t["hall"] += x.hall
-            for mid, n in x.per.items():
-                per[mid] += n
-            mf, est = self.month_fixed(d.year, d.month)
-            t["fixed"] += mf / dim(d.year, d.month)
-            t["fix_est"] = t["fix_est"] or est
-        if cash and keys:
-            b = min(keys[-1], today)
-            t["fixed"], t["fix_est"] = self.fixed_between(keys[0], b), False
-        net = t["gross"] - t["discount"] - t["refund"]
-        varc = t["cogs"] + t["fee"]
-        t.update(net=net, gp=net - t["cogs"], cm=(net - varc) / net if net > 0 else 0, profit=net - varc - t["fixed"], per=dict(per))
-        return t
+            stats.add_day(self.day(day))
+            stats.open_days += self.is_open(day)
+            fixed_cost, estimated = self.monthly_fixed_cost(day.year, day.month)
+            stats.fixed_cost += fixed_cost / days_in_month(day.year, day.month)
+            stats.fixed_cost_estimated |= estimated
+        if fixed_cost_on_paid_date and days:
+            stats.fixed_cost = self.fixed_costs_between(days[0], min(days[-1], today))
+            stats.fixed_cost_estimated = False
+        return stats
 
 
-def _bep(data: StoreData) -> dict:
+def _break_even(data: StoreData) -> dict:
+    """손익분기점 = 한 달 고정비 ÷ 최근 30일 공헌이익률"""
     today = date.today()
-    s = data.range_sum(days_between(today - timedelta(29), today))
-    mf, est = data.month_fixed(today.year, today.month)
-    cm = s["cm"] if s["net"] > 0 else 0
-    month = mf / cm if cm > 0 and mf > 0 else None
-    mtd = data.range_sum(days_between(date(today.year, today.month, 1), today))["net"]
+    recent = data.summarize_days(date_range(today - timedelta(days=29), today))
+    achieved = data.summarize_days(date_range(today.replace(day=1), today)).revenue
+    fixed_cost, estimated = data.monthly_fixed_cost(today.year, today.month)
+    contribution_rate = recent.contribution_rate
+
+    target = fixed_cost / contribution_rate if contribution_rate > 0 and fixed_cost > 0 else None
     return {
-        "target": round(month) if month else None,
-        "achieved": round(mtd),
-        "rate": round(mtd / month * 100) if month else None,
-        "per_day": round(month / dim(today.year, today.month)) if month else None,
-        "fixed": mf,
-        "fixed_estimated": est,
-        "contribution_rate": round(cm * 100, 1),
+        "target": round(target) if target else None,
+        "achieved": round(achieved),
+        "rate": round(achieved / target * 100) if target else None,
+        "per_day": round(target / days_in_month(today.year, today.month)) if target else None,
+        "fixed": fixed_cost,
+        "fixed_estimated": estimated,
+        "contribution_rate": round(contribution_rate * 100, 1),
     }
 
 
-def _tx(db: Session, store: Store, data: StoreData, a: date, b: date) -> list[dict]:
-    out = []
-    for d, x in data.days.items():
-        if a <= d <= b and x.cnt:
-            out.append({"type": "sales", "date": d.isoformat(), "amount": round(x.revenue), "count": x.cnt})
-    for r in db.scalars(select(Receipt).where(Receipt.store_id == store.id, Receipt.purchased_at >= a, Receipt.purchased_at <= b)):
-        out.append({"type": "receipt", "id": r.id, "date": r.purchased_at.isoformat(), "vendor": r.vendor, "amount": -r.total})
-    for f in data.fixed:
-        if a <= f.paid_on <= b:
-            out.append({"type": "fixed", "id": f.id, "date": f.paid_on.isoformat(), "name": f.name, "amount": -f.amount})
-    return sorted(out, key=lambda t: t["date"], reverse=True)
+def _transactions(db: Session, data: StoreData, start: date, end: date) -> list[dict]:
+    transactions = [
+        {"type": "sales", "date": day.isoformat(), "amount": round(stats.revenue), "count": stats.count}
+        for day, stats in data.days.items()
+        if start <= day <= end and stats.count
+    ]
+    receipts = select(Receipt).where(Receipt.store_id == data.store.id, Receipt.purchased_at.between(start, end))
+    transactions += [
+        {
+            "type": "receipt",
+            "id": receipt.id,
+            "date": receipt.purchased_at.isoformat(),
+            "vendor": receipt.vendor,
+            "amount": -receipt.total,
+        }
+        for receipt in db.scalars(receipts)
+    ]
+    transactions += [
+        {
+            "type": "fixed",
+            "id": fixed_cost.id,
+            "date": fixed_cost.paid_on.isoformat(),
+            "name": fixed_cost.name,
+            "amount": -fixed_cost.amount,
+        }
+        for fixed_cost in data.fixed_costs
+        if start <= fixed_cost.paid_on <= end
+    ]
+    return sorted(transactions, key=lambda t: t["date"], reverse=True)
 
 
 def dashboard(db: Session, store: Store, month: str | None) -> dict:
-    y, m = month_of(month)
     today = date.today()
-    is_cur = (y, m) == (today.year, today.month)
-    py, pm = (y, m - 1) if m > 1 else (y - 1, 12)
-    data = StoreData(db, store, date(py, pm, 1) - timedelta(14), date(y, m, dim(y, m)))
-    upto = today.day if is_cur else None
-    cur, prev = data.month_sum(y, m, upto), data.month_sum(py, pm, upto)
-    anchor = today if is_cur else date(y, m, dim(y, m))
-    week = []
-    for i in range(7):
-        d = anchor - timedelta(6 - i)
-        x, p = data.day(d), data.day(d - timedelta(7))
-        week.append(
-            {
-                "date": d.isoformat(),
-                "revenue": round(x.revenue) if x.cnt else None,
-                "prev_revenue": round(p.revenue) if p.cnt else None,
-                "off": not x.cnt and data.is_off(d),
-            }
-        )
+    year, month_number = _parse_month(month)
+    first, last = month_range(year, month_number)
+    previous = previous_month(year, month_number)
+    is_current = first == today.replace(day=1)
+
+    data = StoreData(db, store, date(*previous, 1) - 2 * ONE_WEEK, last)
+    # 진행 중인 달은 지난달의 같은 날짜까지와 비교한다
+    last_day = today.day if is_current else None
+    week_end = today if is_current else last
     return {
-        "month": {**cur, "prev": prev},
-        "bep": _bep(data) if is_cur else None,
-        "week": week,
-        "recent": _tx(db, store, data, date(y, m, 1), date(y, m, dim(y, m)))[:5],
+        "month": {
+            **data.summarize_month(year, month_number, last_day),
+            "prev": data.summarize_month(*previous, last_day),
+        },
+        "bep": _break_even(data) if is_current else None,
+        "week": [_week_day(data, day) for day in date_range(week_end - 6 * ONE_DAY, week_end)],
+        "recent": _transactions(db, data, first, last)[:5],
+    }
+
+
+def _week_day(data: StoreData, day: date) -> dict:
+    current, previous = data.day(day), data.day(day - ONE_WEEK)
+    return {
+        "date": day.isoformat(),
+        "revenue": round(current.revenue) if current.count else None,
+        "prev_revenue": round(previous.revenue) if previous.count else None,
+        "off": not data.is_open(day),
     }
 
 
 def ledger(db: Session, store: Store, month: str | None) -> dict:
-    y, m = month_of(month)
     today = date.today()
-    first, last = date(y, m, 1), date(y, m, dim(y, m))
-    data = StoreData(db, store, min(first, today - timedelta(56)), last)
-    days = []
-    for d in days_between(first, last):
-        x = data.day(d)
-        fx = data.fixed_between(d, d)
-        days.append(
-            {
-                "date": d.isoformat(),
-                "revenue": round(x.revenue),
-                "expense": 0 if d > today else round(x.cost + x.fee + fx),
-                "count": x.cnt,
-                "off": not x.cnt and data.is_off(d),
-            }
-        )
-    # 이번 달 예상 매출: 지금까지 영업일 평균 × 이번 달 영업일 수 (휴무일 제외)
-    act = sum(data.day(d).revenue for d in days_between(first, min(last, today)))
-    if (y, m) == (today.year, today.month):
-        el = sum(1 for d in days_between(first, today) if data.is_open(d))
-        tot = el + sum(1 for d in days_between(today + timedelta(1), last) if not data.is_off(d))
-        forecast = round(act / el * tot) if el else round(act)
-    else:
-        forecast = round(act)
-    # 요일별 평균 (최근 8주)
-    wd_rev, wd_cnt, wd_n = [0.0] * 7, [0] * 7, [0] * 7
-    for b in range(1, 57):
-        d = today - timedelta(b)
-        x = data.day(d)
-        if x.cnt:
-            w = (d.weekday() + 1) % 7
-            wd_rev[w] += x.revenue
-            wd_cnt[w] += x.cnt
-            wd_n[w] += 1
-    weekday = [
-        {"weekday": w, "revenue": round(wd_rev[w] / wd_n[w]) if wd_n[w] else None, "count": round(wd_cnt[w] / wd_n[w]) if wd_n[w] else None} for w in range(7)
-    ]
+    year, month_number = _parse_month(month)
+    first, last = month_range(year, month_number)
+    data = StoreData(db, store, min(first, today - 8 * ONE_WEEK), last)
     return {
-        "month": f"{y}-{m:02d}",
-        "days": days,
-        "summary": data.month_sum(y, m, None),
-        "transactions": _tx(db, store, data, first, last),
-        "forecast": {"revenue": forecast},
-        "weekday_avg": weekday,
+        "month": first.strftime("%Y-%m"),
+        "days": [_calendar_day(data, day) for day in date_range(first, last)],
+        "summary": data.summarize_month(year, month_number),
+        "transactions": _transactions(db, data, first, last),
+        "forecast": {"revenue": _forecast_revenue(data, first, last)},
+        "weekday_avg": _weekday_averages(data),
     }
 
 
-def _ranges(per: str) -> tuple[str, list[date], list[date]]:
-    t = date.today()
-    if per == "d":
-        return "오늘", [t], [t - timedelta(1)]
-    if per == "w":
-        mon = t - timedelta(t.weekday())
-        return "이번 주", days_between(mon, t), days_between(mon - timedelta(7), t - timedelta(7))
-    first = date(t.year, t.month, 1)
-    py, pm = (t.year, t.month - 1) if t.month > 1 else (t.year - 1, 12)
-    return "이번 달", days_between(first, t), days_between(date(py, pm, 1), date(py, pm, min(t.day, dim(py, pm))))
+def _calendar_day(data: StoreData, day: date) -> dict:
+    stats = data.day(day)
+    expense = 0
+    if day <= date.today():
+        expense = round(stats.cost + stats.fee + data.fixed_costs_between(day, day))
+    return {
+        "date": day.isoformat(),
+        "revenue": round(stats.revenue),
+        "expense": expense,
+        "count": stats.count,
+        "off": not data.is_open(day),
+    }
 
 
-def _buckets(per: str) -> list[tuple[str, list[date]]]:
-    t = date.today()
-    if per == "m":
-        out = []
-        for i in range(6):
-            mm, yy = t.month - 5 + i, t.year
-            while mm < 1:
-                mm, yy = mm + 12, yy - 1
-            s, e = date(yy, mm, 1), date(yy, mm, dim(yy, mm))
-            out.append((f"{mm}월", days_between(s, min(e, t))))
-        return out
-    start = t - timedelta(t.weekday()) if per == "w" else t - timedelta(6)
-    return [(d.isoformat(), [d]) for d in days_between(start, start + timedelta(6))]
+def _forecast_revenue(data: StoreData, first: date, last: date) -> int:
+    """지금까지의 영업일 평균 매출 × 이번 달 전체 영업일. 지난달은 실제 매출을 그대로 쓴다."""
+    today = date.today()
+    revenue = sum(data.day(day).revenue for day in date_range(first, min(last, today)))
+    if first != today.replace(day=1):
+        return round(revenue)
+    elapsed = sum(data.is_open(day) for day in date_range(first, today))
+    remaining = sum(not data.is_off(day) for day in date_range(today + ONE_DAY, last))
+    return round(revenue / elapsed * (elapsed + remaining)) if elapsed else round(revenue)
 
 
-def _slot_share(store: Store, a: int, b: int) -> float:
-    o = int((store.open_time or "11:00").split(":")[0])
-    c = int((store.close_time or "21:30").split(":")[0]) or 24
-    tot = inside = 0
-    for h in range(24):
-        if not (o <= h < c if c > o else (h >= o or h < c)):
-            continue
-        w = HOUR_W.get(h, 1)
-        tot += w
-        if (a <= h < b) if b > a else (h >= a or h < b):
-            inside += w
-    return inside / tot if tot else 0
+def _weekday_averages(data: StoreData) -> list[dict]:
+    """최근 8주 요일별 평균 (오늘 제외)"""
+    today = date.today()
+    by_weekday: dict[int, list[DayStats]] = defaultdict(list)
+    for day in date_range(today - 8 * ONE_WEEK, today - ONE_DAY):
+        stats = data.day(day)
+        if stats.count:
+            by_weekday[weekday_from_sunday(day)].append(stats)
+
+    averages = []
+    for weekday in range(7):
+        days = by_weekday[weekday]
+        averages.append(
+            {
+                "weekday": weekday,
+                "revenue": round(sum(day.revenue for day in days) / len(days)) if days else None,
+                "count": round(sum(day.count for day in days) / len(days)) if days else None,
+            }
+        )
+    return averages
 
 
-def metrics(db: Session, store: Store, per: str, slot: str | None) -> dict:
-    t = date.today()
-    data = StoreData(db, store, date(t.year, t.month, 1) - timedelta(200), t)
-    label, cur_k, prev_k = _ranges(per)
-    cur, prev = data.range_sum(cur_k, cash=per == "m"), data.range_sum(prev_k, cash=per == "m")
-    a, b = {"lunch": (11, 14), "dinner": (17, 21)}.get(slot or "lunch", (11, 14))
+def _metric_periods(period: str) -> tuple[str, list[date], list[date]]:
+    """(표시 이름, 이번 기간, 비교 기간)"""
+    today = date.today()
+    if period == "d":
+        return "오늘", [today], [today - ONE_DAY]
+    if period == "w":
+        monday = today - timedelta(days=today.weekday())
+        return "이번 주", date_range(monday, today), date_range(monday - ONE_WEEK, today - ONE_WEEK)
+    previous_first, previous_last = month_range(*previous_month(today.year, today.month))
+    previous_end = min(previous_last, previous_first + timedelta(days=today.day - 1))
+    return "이번 달", date_range(today.replace(day=1), today), date_range(previous_first, previous_end)
+
+
+def _chart_buckets(period: str) -> list[tuple[str, list[date]]]:
+    """그래프 칸. 일: 최근 7일, 주: 이번 주 월~일, 월: 최근 6개월"""
+    today = date.today()
+    if period == "m":
+        months = [(today.year, today.month)]
+        while len(months) < 6:
+            months.insert(0, previous_month(*months[0]))
+        return [
+            (f"{month}월", date_range(date(year, month, 1), min(month_range(year, month)[1], today)))
+            for year, month in months
+        ]
+    start = today - timedelta(days=today.weekday() if period == "w" else 6)
+    return [(day.isoformat(), [day]) for day in date_range(start, start + 6 * ONE_DAY)]
+
+
+def _in_hours(hour: int, start: int, end: int) -> bool:
+    """자정을 넘기는 구간(예: 18시~2시)도 처리한다."""
+    return start <= hour < end if end > start else hour >= start or hour < end
+
+
+def _slot_share(store: Store, slot: tuple[int, int]) -> float:
+    """영업 시간 중 해당 시간대가 차지하는 판매 비중 (추정)"""
+    opens = int((store.open_time or "11:00").split(":")[0])
+    closes = int((store.close_time or "21:30").split(":")[0]) or 24
+    open_hours = [hour for hour in range(24) if _in_hours(hour, opens, closes)]
+    total = sum(HOURLY_WEIGHT.get(hour, 1) for hour in open_hours)
+    in_slot = sum(HOURLY_WEIGHT.get(hour, 1) for hour in open_hours if _in_hours(hour, *slot))
+    return in_slot / total if total else 0
+
+
+def _parse_slot(slot: str | None) -> tuple[int, int]:
     if slot and "-" in slot:
-        a, b = (int(x) for x in slot.split("-"))
-    tables = max(1, store.tables or 12)
+        start, end = slot.split("-")
+        return int(start), int(end)
+    return TIME_SLOTS.get(slot or "lunch", TIME_SLOTS["lunch"])
 
-    def turn(s: dict) -> float:
-        return round(s["hall"] / 2 * _slot_share(store, a, b) / tables / s["days"], 2) if s["days"] else 0
 
-    def aov(s: dict) -> int:
-        return round(s["net"] / s["cnt"]) if s["cnt"] else 0
+def metrics(db: Session, store: Store, period: str, slot: str | None) -> dict:
+    today = date.today()
+    data = StoreData(db, store, today.replace(day=1) - timedelta(days=200), today)
+    label, current_days, previous_days = _metric_periods(period)
+    current = data.summarize_days(current_days, fixed_cost_on_paid_date=period == "m")
+    previous = data.summarize_days(previous_days, fixed_cost_on_paid_date=period == "m")
+    slot_share = _slot_share(store, _parse_slot(slot))
+    tables = max(1, store.tables or DEFAULT_TABLES)
 
-    top = sorted(cur["per"].items(), key=lambda kv: kv[1], reverse=True)[:3]
-    net = cur["net"] or 0
-    pct = (lambda v: round(v / net * 100, 1)) if net > 0 else (lambda v: 0)
-    series = []
-    for lbl, keys in _buckets(per):
-        if keys and keys[0] > t:
-            series.append({"label": lbl, "net": None})
-            continue
-        s = data.range_sum(keys)
-        series.append(
-            {
-                "label": lbl,
-                "net": round(s["net"]) if s["cnt"] else None,
-                "gross_profit": round(s["gp"]) if s["cnt"] else None,
-                "gross": round(s["gross"]),
-                "discount": s["discount"],
-                "refund": s["refund"],
-                "turnover": turn(s),
-                "aov": aov(s),
-            }
-        )
+    def turnover(stats: PeriodStats) -> float:
+        if not stats.open_days:
+            return 0
+        return round(stats.hall_count / MENUS_PER_TABLE_VISIT * slot_share / tables / stats.open_days, 2)
+
+    def revenue_ratio(amount: float) -> float:
+        return round(amount / current.revenue * 100, 1) if current.revenue > 0 else 0
+
+    def chart_point(bucket_label: str, days: list[date]) -> dict:
+        if days[0] > today:
+            return {"label": bucket_label, "net": None}
+        stats = data.summarize_days(days)
+        return {
+            "label": bucket_label,
+            "net": round(stats.revenue) if stats.count else None,
+            "gross_profit": round(stats.gross_profit) if stats.count else None,
+            "gross": round(stats.gross),
+            "discount": stats.discount,
+            "refund": stats.refund,
+            "turnover": turnover(stats),
+            "aov": stats.average_order_value,
+        }
+
     return {
-        "period": per,
+        "period": period,
         "label": label,
-        "gross": round(cur["gross"]),
-        "discount": cur["discount"],
-        "refund": cur["refund"],
-        "net": round(net),
-        "gross_profit": round(cur["gp"]),
-        "gross_profit_prev": round(prev["gp"]),
-        "cost_rate": round(cur["cogs"] / net * 100, 1) if net > 0 else None,
-        "cost_rate_prev": round(prev["cogs"] / prev["net"] * 100, 1) if prev["net"] > 0 else None,
-        "net_profit": round(cur["profit"]),
-        "top_menus": [{"menu_id": mid, "name": data.menus[mid].name if mid in data.menus else "?", "qty": n} for mid, n in top],
-        "bep": _bep(data),
-        "turnover": turn(cur),
+        "gross": round(current.gross),
+        "discount": current.discount,
+        "refund": current.refund,
+        "net": round(current.revenue),
+        "gross_profit": round(current.gross_profit),
+        "gross_profit_prev": round(previous.gross_profit),
+        "cost_rate": current.cost_rate,
+        "cost_rate_prev": previous.cost_rate,
+        "net_profit": round(current.net_profit),
+        "top_menus": [
+            {"menu_id": menu_id, "name": data.menu_names.get(menu_id, "?"), "qty": qty}
+            for menu_id, qty in current.menu_counts.most_common(3)
+        ],
+        "bep": _break_even(data),
+        "turnover": turnover(current),
         "turnover_estimated": True,
-        "aov": aov(cur),
-        "cost_ratio": {"ingredient": pct(cur["cogs"]), "fixed": pct(cur["fixed"]), "fee": pct(cur["fee"]), "profit": pct(cur["profit"]), "labor": None},
-        "fixed_estimated": cur["fix_est"],
-        "series": series,
+        "aov": current.average_order_value,
+        "cost_ratio": {
+            "ingredient": revenue_ratio(current.cost),
+            "fixed": revenue_ratio(current.fixed_cost),
+            "fee": revenue_ratio(current.fee),
+            "profit": revenue_ratio(current.net_profit),
+            "labor": None,
+        },
+        "fixed_estimated": current.fixed_cost_estimated,
+        "series": [chart_point(bucket_label, days) for bucket_label, days in _chart_buckets(period)],
     }
 
 
-def week_facts(db: Session, store: Store, d: date) -> dict:
-    """AI 요약에 넣을 숫자 (LLM 은 이 숫자만 문장으로 바꿈)"""
-    data = StoreData(db, store, d - timedelta(20), d)
-    mon = d - timedelta(d.weekday())
-    cur = data.range_sum(days_between(mon, d))
-    prev = data.range_sum(days_between(mon - timedelta(7), d - timedelta(7)))
-    profit: dict[int, float] = defaultdict(float)
-    for k in days_between(mon, d):
-        for mid, p in data.day(k).profit_per.items():
-            profit[mid] += p
-    best = max(profit.items(), key=lambda kv: kv[1], default=None)
+def weekly_facts(db: Session, store: Store, day: date) -> dict:
+    """주간 요약 문장에 쓸 수치"""
+    data = StoreData(db, store, day - timedelta(days=20), day)
+    monday = day - timedelta(days=day.weekday())
+    this_week = date_range(monday, day)
+    revenue = data.summarize_days(this_week).revenue
+    previous_revenue = data.summarize_days(date_range(monday - ONE_WEEK, day - ONE_WEEK)).revenue
+
+    menu_profits: dict[int, float] = defaultdict(float)
+    for week_day in this_week:
+        for menu_id, profit in data.day(week_day).menu_profits.items():
+            menu_profits[menu_id] += profit
+    best_menu_id = max(menu_profits, key=menu_profits.get, default=None)
+
+    change = None
+    if previous_revenue > 0:
+        change = round((revenue - previous_revenue) / previous_revenue * 100)
     return {
-        "date": d.isoformat(),
-        "week_revenue": round(cur["net"]),
-        "prev_week_revenue": round(prev["net"]),
-        "week_change_pct": round((cur["net"] - prev["net"]) / prev["net"] * 100) if prev["net"] > 0 else None,
-        "best_menu": data.menus[best[0]].name if best and best[0] in data.menus else None,
-        "best_menu_profit": round(best[1]) if best else None,
-        "today_revenue": round(data.day(d).revenue),
-        "today_entered": data.day(d).cnt > 0,
+        "date": day.isoformat(),
+        "week_revenue": round(revenue),
+        "prev_week_revenue": round(previous_revenue),
+        "week_change_pct": change,
+        "best_menu": data.menu_names.get(best_menu_id),
+        "best_menu_profit": round(menu_profits[best_menu_id]) if best_menu_id else None,
+        "today_revenue": round(data.day(day).revenue),
+        "today_entered": data.day(day).count > 0,
     }

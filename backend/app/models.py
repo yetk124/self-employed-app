@@ -1,9 +1,4 @@
-"""DB 테이블 (SQLAlchemy). 모든 데이터는 store_id 로 가게별로 나뉘어요.
-
-가격 이력 규칙
- - ingredient_price_history / menu_price_history 에 valid_from(적용 시작일)과 함께 쌓아요.
- - sales 에는 판매한 날의 판매가·원가·수수료를 스냅샷으로 저장해요 → 단가가 바뀌어도 지난 이익은 그대로.
-"""
+"""DB 테이블. 컬럼을 바꾸면 `python -m scripts.gen_schema` 로 db/schema.sql 도 갱신한다."""
 
 from datetime import date, datetime
 
@@ -16,7 +11,7 @@ from .database import Base
 class Store(Base):
     __tablename__ = "stores"
     id: Mapped[int] = mapped_column(primary_key=True)
-    owner_id: Mapped[str] = mapped_column(String(64), index=True)  # Supabase auth 사용자 id
+    owner_id: Mapped[str] = mapped_column(String(64), index=True)  # Supabase auth.users.id
     name: Mapped[str] = mapped_column(String(40))
     biz_type: Mapped[str] = mapped_column(String(20), default="etc")
     biz_sub: Mapped[str | None] = mapped_column(String(20))
@@ -24,7 +19,7 @@ class Store(Base):
     close_time: Mapped[str] = mapped_column(String(5), default="21:30")
     daily_goal: Mapped[int | None] = mapped_column(Integer)
     tables: Mapped[int | None] = mapped_column(Integer)
-    off_weekdays: Mapped[list[int]] = mapped_column(JSON, default=list)  # 0=일
+    off_weekdays: Mapped[list[int]] = mapped_column(JSON, default=list)  # 0=일요일
     notify: Mapped[bool] = mapped_column(Boolean, default=False)
     last_notified: Mapped[date | None] = mapped_column(Date)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
@@ -36,7 +31,7 @@ class Channel(Base):
     store_id: Mapped[int] = mapped_column(ForeignKey("stores.id", ondelete="CASCADE"), index=True)
     name: Mapped[str] = mapped_column(String(20))
     fee_rate: Mapped[float] = mapped_column(Float, default=0)  # %
-    fixed_fee: Mapped[int] = mapped_column(Integer, default=0)  # 개당 원 (포장 용기 등)
+    fixed_fee: Mapped[int] = mapped_column(Integer, default=0)  # 개당 추가 비용(원)
 
 
 class Ingredient(Base):
@@ -44,13 +39,15 @@ class Ingredient(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     store_id: Mapped[int] = mapped_column(ForeignKey("stores.id", ondelete="CASCADE"), index=True)
     name: Mapped[str] = mapped_column(String(40))
-    unit: Mapped[str] = mapped_column(String(4))  # g · ml · 개 …
-    buy_price: Mapped[int] = mapped_column(Integer)  # 지금(오늘 기준) 단가
+    unit: Mapped[str] = mapped_column(String(4))
+    buy_price: Mapped[int] = mapped_column(Integer)  # 오늘 유효한 단가
     buy_qty: Mapped[float] = mapped_column(Float)
     image_url: Mapped[str | None] = mapped_column(Text)
-    embedding: Mapped[list[float] | None] = mapped_column(JSON)  # RAG 검색용 벡터 (캐시)
+    embedding: Mapped[list[float] | None] = mapped_column(JSON)
     embedding_model: Mapped[str | None] = mapped_column(String(60))
-    history: Mapped[list["IngredientPriceHistory"]] = relationship(cascade="all, delete-orphan", order_by="IngredientPriceHistory.valid_from")
+    history: Mapped[list["IngredientPriceHistory"]] = relationship(
+        cascade="all, delete-orphan", order_by="IngredientPriceHistory.valid_from"
+    )
 
 
 class IngredientPriceHistory(Base):
@@ -66,7 +63,7 @@ class IngredientPriceHistory(Base):
 
 
 class IngredientAlias(Base):
-    """사장님이 영수증에서 고른 연결을 기억 (예: '돈육 앞다리' → 돼지고기 앞다리). 쓸수록 매칭이 정확해져요."""
+    """사용자가 확정한 영수증 품목명과 식자재의 연결"""
 
     __tablename__ = "ingredient_aliases"
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -83,10 +80,12 @@ class Menu(Base):
     name: Mapped[str] = mapped_column(String(40))
     price: Mapped[int] = mapped_column(Integer)
     image_url: Mapped[str | None] = mapped_column(Text)
-    # 판매 기록이 있는 메뉴를 지우면 실제로 지우지 않고 숨김 (지난 장부가 사라지지 않게)
+    # 판매 기록이 있는 메뉴는 삭제하지 않고 숨긴다
     archived: Mapped[bool] = mapped_column(Boolean, default=False)
     recipe: Mapped[list["RecipeItem"]] = relationship(cascade="all, delete-orphan")
-    history: Mapped[list["MenuPriceHistory"]] = relationship(cascade="all, delete-orphan", order_by="MenuPriceHistory.valid_from")
+    history: Mapped[list["MenuPriceHistory"]] = relationship(
+        cascade="all, delete-orphan", order_by="MenuPriceHistory.valid_from"
+    )
 
 
 class RecipeItem(Base):
@@ -115,7 +114,7 @@ class Sale(Base):
     menu_id: Mapped[int] = mapped_column(ForeignKey("menus.id", ondelete="CASCADE"))
     channel_id: Mapped[int] = mapped_column(ForeignKey("channels.id", ondelete="CASCADE"))
     qty: Mapped[int] = mapped_column(Integer)
-    # 스냅샷 (개당)
+    # 판매일 기준 개당 금액. 이후 단가가 바뀌어도 유지한다
     unit_price: Mapped[int] = mapped_column(Integer)
     unit_cost: Mapped[float] = mapped_column(Float)
     fee: Mapped[float] = mapped_column(Float)
@@ -133,7 +132,7 @@ class DailyAdjustment(Base):
 
 
 class OffDay(Base):
-    """임시 휴무(off) · 정기 휴무 요일인데 영업(open)"""
+    """정기 휴무의 예외. off 는 임시 휴무, open 은 정기 휴무일이지만 영업하는 날"""
 
     __tablename__ = "off_days"
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -162,8 +161,8 @@ class Receipt(Base):
     image_path: Mapped[str | None] = mapped_column(Text)
     raw_text: Mapped[str | None] = mapped_column(Text)
     ocr_source: Mapped[str] = mapped_column(String(10), default="text")  # server · text
-    fields_total: Mapped[int] = mapped_column(Integer, default=0)  # OCR 정확도 지표
-    fields_edited: Mapped[int] = mapped_column(Integer, default=0)
+    fields_total: Mapped[int] = mapped_column(Integer, default=0)  # OCR 이 채운 칸 수
+    fields_edited: Mapped[int] = mapped_column(Integer, default=0)  # 그중 사용자가 고친 칸 수
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     items: Mapped[list["ReceiptItem"]] = relationship(cascade="all, delete-orphan")
 
@@ -181,7 +180,7 @@ class ReceiptItem(Base):
 
 
 class IngredientDictionary(Base):
-    """RAG 용 표준 식자재 사전 (모든 가게 공용). scripts/seed_dictionary.py 로 채워요."""
+    """모든 가게가 공유하는 표준 식자재 사전. scripts/seed_dictionary.py 로 채운다."""
 
     __tablename__ = "ingredient_dictionary"
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -193,8 +192,6 @@ class IngredientDictionary(Base):
 
 
 class DailySummary(Base):
-    """AI 요약 캐시 (하루 1번 생성)"""
-
     __tablename__ = "daily_summaries"
     id: Mapped[int] = mapped_column(primary_key=True)
     store_id: Mapped[int] = mapped_column(ForeignKey("stores.id", ondelete="CASCADE"), index=True)
@@ -218,8 +215,6 @@ class PushSubscription(Base):
 
 
 class Event(Base):
-    """사용 기록 (성공 지표 측정: 첫 마진 확인률, 4주 유지율 …)"""
-
     __tablename__ = "events"
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[str] = mapped_column(String(64), index=True)

@@ -1,14 +1,9 @@
-"""보여주기만 하는 API: 홈 · 지표 · AI 요약. 계산은 서버가 하고 화면은 그리기만 해요."""
-
 from datetime import date
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Query
-from sqlalchemy.orm import Session
+from fastapi import APIRouter, Query
 
-from ..database import get_db
-from ..deps import current_store
-from ..models import Store
+from ..deps import CurrentStore, DbSession
 from ..services import stats
 from ..services.summary import get_summary
 
@@ -16,24 +11,38 @@ router = APIRouter(tags=["홈·지표"])
 
 
 @router.get("/dashboard")
-def dashboard(month: str | None = Query(default=None, pattern=r"^\d{4}-\d{2}$"), st: Store = Depends(current_store), db: Session = Depends(get_db)):
-    """이번 달 매출·지출·이익(지난달 같은 기간과 비교), 손익분기점, 최근 7일, 최근 거래 5개"""
-    return stats.dashboard(db, st, month)
+def get_dashboard(
+    store: CurrentStore,
+    db: DbSession,
+    month: str | None = Query(default=None, pattern=r"^\d{4}-\d{2}$"),
+):
+    """월 매출·지출·이익, 손익분기점, 최근 7일 매출, 최근 거래"""
+    return stats.dashboard(db, store, month)
 
 
 @router.get("/metrics")
-def metrics(
+def get_metrics(
+    store: CurrentStore,
+    db: DbSession,
     period: Literal["d", "w", "m"] = "w",
     slot: str | None = Query(default=None, description="lunch | dinner | 15-17"),
-    st: Store = Depends(current_store),
-    db: Session = Depends(get_db),
 ):
-    """매출총이익·원가율·인기 메뉴·BEP·회전율·객단가·비용 비율 + 그래프용 series"""
-    return stats.metrics(db, st, period, slot)
+    return stats.metrics(db, store, period, slot)
 
 
 @router.get("/summary")
-def summary(d: date | None = Query(default=None, alias="date"), refresh: bool = False, st: Store = Depends(current_store), db: Session = Depends(get_db)):
-    """오늘의 AI 요약. 없으면 만들고 있으면 저장된 걸 줘요. LLM 이 없거나 실패하면 규칙 문장(source=rule)."""
-    row = get_summary(db, st, d or date.today(), refresh)
-    return {"date": row.date.isoformat(), "text": row.text, "facts": row.facts, "source": row.source, "cached": not refresh and row.created_at is not None}
+def get_daily_summary(
+    store: CurrentStore,
+    db: DbSession,
+    day: date | None = Query(default=None, alias="date"),
+    refresh: bool = False,
+):
+    """주간 요약 문장. 하루에 한 번 생성해 저장하고, refresh=true 면 다시 만든다."""
+    summary = get_summary(db, store, day or date.today(), refresh)
+    return {
+        "date": summary.date.isoformat(),
+        "text": summary.text,
+        "facts": summary.facts,
+        "source": summary.source,
+        "cached": not refresh and summary.created_at is not None,
+    }

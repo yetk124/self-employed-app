@@ -1,12 +1,23 @@
-"""영수증 글자 → 품목 (규칙 기반). LLM 이 없거나 실패했을 때 쓰는 대체 방법이에요.
-프론트 lib/receipt.ts 의 parseReceipt 와 같은 규칙.
-"""
+"""규칙 기반 영수증 파서. LLM 을 쓸 수 없을 때 사용한다. 앱의 lib/receipt.ts 와 규칙이 같다."""
 
 import re
 from dataclasses import dataclass, field
 
-UNITS = ["g", "ml", "개", "장", "모", "봉", "팩", "단", "병", "마리"]
-SKIP = re.compile(r"합계|총액|총\s?금액|부가세|과세|면세|카드|승인|거스름|받은|현금|포인트|할인|사업자|대표|전화|tel|주소|영수증|단말기|일시|번호|매출", re.I)
+UNITS = ("g", "ml", "개", "장", "모", "봉", "팩", "단", "병", "마리")
+
+DATE_PATTERN = re.compile(r"(20\d{2})\s*[.\-/년]\s*(\d{1,2})\s*[.\-/월]\s*(\d{1,2})")
+AMOUNT_PATTERN = re.compile(r"(\d{1,3}(?:,\d{3})+|\d{3,})\s*원?\s*$")
+TOTAL_PATTERN = re.compile(r"합계|총액|총\s?금액")
+NON_ITEM_PATTERN = re.compile(
+    r"합계|총액|총\s?금액|부가세|과세|면세|카드|승인|거스름|받은|현금|포인트|할인"
+    r"|사업자|대표|전화|tel|주소|영수증|단말기|일시|번호|매출",
+    re.I,
+)
+MULTIPLIER_PATTERN = re.compile(r"[x×*]\s*(\d+)\s*$", re.I)
+QUANTITY_PATTERN = re.compile(r"(\d+(?:\.\d+)?)\s*(kg|g|ml|l|리터|개|ea|구|봉|팩|모|장|단)(?:\s+(\d{1,3}))?\s*$", re.I)
+UNIT_PRICE_AND_COUNT_PATTERN = re.compile(r"(?:\d{1,3}(?:,\d{3})+|\d+)\s+(\d{1,3})$")
+
+MAX_VENDOR_LENGTH = 24
 
 
 @dataclass
@@ -18,7 +29,7 @@ class ParsedItem:
 
 
 @dataclass
-class Parsed:
+class ParsedReceipt:
     date: str = ""
     vendor: str = ""
     total: int = 0
@@ -26,52 +37,61 @@ class Parsed:
 
 
 def normalize_unit(qty: float, unit: str) -> tuple[float, str]:
-    """kg→g, L→ml, ea·구→개 로 통일"""
-    u = (unit or "").strip().lower()
-    if u == "kg":
+    unit = unit.strip().lower()
+    if unit == "kg":
         return qty * 1000, "g"
-    if u in ("l", "리터"):
+    if unit in ("l", "리터"):
         return qty * 1000, "ml"
-    if u in ("ea", "구", "pcs"):
-        return qty, "개"
-    return qty, (u if u in UNITS else "개")
+    return qty, unit if unit in UNITS else "개"
 
 
-def parse_text(text: str) -> Parsed:
-    lines = [re.sub(r"\s+", " ", ln).strip() for ln in str(text).splitlines()]
-    lines = [ln for ln in lines if ln]
-    p = Parsed()
-    dm = re.search(r"(20\d{2})\s*[.\-/년]\s*(\d{1,2})\s*[.\-/월]\s*(\d{1,2})", text)
-    if dm:
-        p.date = f"{dm[1]}-{int(dm[2]):02d}-{int(dm[3]):02d}"
-    for line in lines:
-        am = re.search(r"(\d{1,3}(?:,\d{3})+|\d{3,})\s*원?\s*$", line)
-        if re.search(r"합계|총액|총\s?금액", line) and am:
-            p.total = int(am[1].replace(",", ""))
+def _to_int(number: str) -> int:
+    return int(number.replace(",", ""))
+
+
+def parse_text(text: str) -> ParsedReceipt:
+    receipt = ParsedReceipt()
+    if found := DATE_PATTERN.search(text):
+        year, month, day = found.groups()
+        receipt.date = f"{year}-{int(month):02d}-{int(day):02d}"
+
+    for raw_line in text.splitlines():
+        line = re.sub(r"\s+", " ", raw_line).strip()
+        if not line:
             continue
-        if not p.vendor and not re.search(r"\d{3,}", line.replace(",", "")) and len(line) <= 24:
-            p.vendor = line
-            continue
-        if SKIP.search(line) or not am:
-            continue
-        amount = int(am[1].replace(",", ""))
-        rest, mult, qty, unit = line[: am.start()].strip(), 1.0, 1.0, "개"
-        mx = re.search(r"[x×*]\s*(\d+)\s*$", rest, re.I)
-        if mx:
-            mult, rest = float(mx[1]), rest[: mx.start()].strip()
-        qm = re.search(r"(\d+(?:\.\d+)?)\s*(kg|g|ml|l|리터|개|ea|구|봉|팩|모|장|단)(?:\s+(\d{1,3}))?\s*$", rest, re.I)
-        if qm:
-            qty, unit = float(qm[1]), qm[2]
-            if qm[3]:
-                mult *= float(qm[3])
-            rest = rest[: qm.start()].strip()
-        else:
-            tl = re.search(r"(?:\d{1,3}(?:,\d{3})+|\d+)\s+(\d{1,3})$", rest)
-            if tl:
-                mult, rest = float(tl[1]), rest[: tl.start()].strip()
-        qty, unit = normalize_unit(qty, unit)
-        qty = round(qty * mult, 2)
-        name = re.sub(r"[^\w\s()·]", "", re.sub(r"^[\d\s.*#-]+", "", rest)).strip()
-        if name and amount > 0:
-            p.items.append(ParsedItem(name, qty, unit, amount))
-    return p
+        amount = AMOUNT_PATTERN.search(line)
+        if amount and TOTAL_PATTERN.search(line):
+            receipt.total = _to_int(amount[1])
+        elif not receipt.vendor and _looks_like_vendor(line):
+            receipt.vendor = line
+        elif amount and not NON_ITEM_PATTERN.search(line):
+            item = _parse_item(line[: amount.start()].strip(), _to_int(amount[1]))
+            if item:
+                receipt.items.append(item)
+    return receipt
+
+
+def _looks_like_vendor(line: str) -> bool:
+    return len(line) <= MAX_VENDOR_LENGTH and not re.search(r"\d{3,}", line.replace(",", ""))
+
+
+def _parse_item(text: str, amount: int) -> ParsedItem | None:
+    """금액을 뗀 품목 줄에서 이름과 수량을 읽는다. '양파 3kg x2' → 양파, 6000g"""
+    qty, unit, multiplier = 1.0, "개", 1.0
+    if found := MULTIPLIER_PATTERN.search(text):
+        multiplier = float(found[1])
+        text = text[: found.start()].strip()
+    if found := QUANTITY_PATTERN.search(text):
+        qty, unit = float(found[1]), found[2]
+        multiplier *= float(found[3] or 1)
+        text = text[: found.start()].strip()
+    elif found := UNIT_PRICE_AND_COUNT_PATTERN.search(text):
+        multiplier = float(found[1])
+        text = text[: found.start()].strip()
+
+    qty, unit = normalize_unit(qty, unit)
+    name = re.sub(r"^[\d\s.*#-]+", "", text)
+    name = re.sub(r"[^\w\s()·]", "", name).strip()
+    if not name or amount <= 0:
+        return None
+    return ParsedItem(name, round(qty * multiplier, 2), unit, amount)

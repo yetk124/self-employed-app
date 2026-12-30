@@ -1,17 +1,17 @@
-# domain 백엔드 (Python 3.11 이상)
+# Python 3.11+
 fastapi>=0.135
 uvicorn[standard]>=0.34
 sqlalchemy>=2.0.36
 pydantic>=2.10
 pydantic-settings>=2.7
-psycopg[binary]>=3.2      # Supabase(PostgreSQL) 연결
-PyJWT[crypto]>=2.10       # Supabase 로그인 토큰 검사
-httpx>=0.28               # OCR·LLM·임베딩 API 호출
-python-multipart>=0.0.20  # 영수증 사진 업로드
+psycopg[binary]>=3.2
+PyJWT[crypto]>=2.10
+httpx>=0.28
+python-multipart>=0.0.20
 
-# 선택: 마감 알림 Web Push 를 보내려면
+# 마감 알림(Web Push)을 쓸 때만 설치
 # pywebpush>=2.0
 
-# 개발용
+# dev
 pytest>=8
 ruff>=0.8

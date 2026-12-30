@@ -1,7 +1,5 @@
--- domain 테이블 (scripts/gen_schema.py 로 생성, 직접 고치지 말고 models.py 를 고치세요)
--- Supabase → SQL Editor 에서 실행. 백엔드는 service 연결(DATABASE_URL)로만 접근하므로
--- 모든 테이블에 RLS 를 켜 두면 프론트에서 anon 키로 직접 읽는 것을 막을 수 있어요.
-
+-- scripts/gen_schema.py 로 생성한 파일. 직접 수정하지 말고 app/models.py 를 고친 뒤 다시 생성한다.
+-- 백엔드는 DATABASE_URL 로만 접근하므로, RLS 를 켜서 anon 키로 테이블을 직접 읽지 못하게 한다.
 
 CREATE TABLE IF NOT EXISTS events (
 	id SERIAL NOT NULL, 
@@ -261,9 +259,6 @@ CREATE TABLE IF NOT EXISTS sales (
 CREATE INDEX IF NOT EXISTS ix_sales_date ON sales (date);
 
 CREATE INDEX IF NOT EXISTS ix_sales_store_id ON sales (store_id);
-
-
--- RLS 켜기 (anon 키로 직접 접근 차단)
 
 alter table events enable row level security;
 

@@ -1,19 +1,23 @@
-"""OCR: 영수증 사진 → 글자. Google Cloud Vision (월 1,000장 무료)로 시작.
-부족하면 CLOVA OCR 로 바꿀 때 이 파일의 read_image 만 고치면 돼요.
-"""
+"""Google Cloud Vision 으로 영수증 사진에서 글자를 읽는다."""
 
 import base64
+import logging
 
 import httpx
 
 from ..config import get_settings
 from ..errors import ApiError
 
+logger = logging.getLogger(__name__)
+
+VISION_URL = "https://vision.googleapis.com/v1/images:annotate"
+
 
 def read_image(data: bytes) -> str:
-    key = get_settings().google_vision_api_key
-    if not key:
+    api_key = get_settings().google_vision_api_key
+    if not api_key:
         raise ApiError(502, "OCR_FAILED", "아직 OCR 이 설정되지 않았어요. 글자로 붙여넣어 주세요.")
+
     body = {
         "requests": [
             {
@@ -24,11 +28,13 @@ def read_image(data: bytes) -> str:
         ]
     }
     try:
-        r = httpx.post(f"https://vision.googleapis.com/v1/images:annotate?key={key}", json=body, timeout=30)
-        r.raise_for_status()
-        res = r.json()["responses"][0]
-    except Exception as e:  # noqa: BLE001
+        response = httpx.post(VISION_URL, headers={"X-Goog-Api-Key": api_key}, json=body, timeout=30)
+        response.raise_for_status()
+        result = response.json()["responses"][0]
+    except (httpx.HTTPError, ValueError, KeyError, IndexError) as e:
+        logger.warning("Vision API 호출 실패: %s", e)
         raise ApiError(502, "OCR_FAILED", "영수증 글자를 읽지 못했어요. 다시 찍거나 글자로 붙여넣어 주세요.") from e
-    if "error" in res:
+    if "error" in result:
+        logger.warning("Vision API 오류 응답: %s", result["error"])
         raise ApiError(502, "OCR_FAILED", "영수증 글자를 읽지 못했어요.")
-    return res.get("fullTextAnnotation", {}).get("text", "")
+    return result.get("fullTextAnnotation", {}).get("text", "")

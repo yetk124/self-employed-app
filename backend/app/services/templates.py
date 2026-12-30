@@ -1,4 +1,4 @@
-"""업종 템플릿 (프론트 data/templates.ts 와 같은 내용, app/data/templates.json)."""
+"""업종 템플릿 (app/data/templates.json)."""
 
 import json
 from functools import lru_cache
@@ -7,41 +7,55 @@ from pathlib import Path
 from sqlalchemy.orm import Session
 
 from ..models import Channel, Ingredient, Menu, RecipeItem, Store
-from .pricing import D0, add_ing_history, add_menu_history
+from .pricing import HISTORY_START, recipe_to_json, set_ingredient_price, set_menu_version
 
-DATA = Path(__file__).resolve().parent.parent / "data"
+TEMPLATES_PATH = Path(__file__).resolve().parent.parent / "data" / "templates.json"
 
 
 @lru_cache
-def load() -> dict:
-    return json.loads((DATA / "templates.json").read_text(encoding="utf-8"))
+def load_templates() -> dict:
+    return json.loads(TEMPLATES_PATH.read_text(encoding="utf-8"))
 
 
-def get(biz: str) -> dict | None:
-    return load()["templates"].get(biz)
+def get_template(biz: str) -> dict | None:
+    return load_templates()["templates"].get(biz)
 
 
-def default_channels(db: Session, store: Store) -> None:
-    for c in load()["channels"]:
-        db.add(Channel(store_id=store.id, name=c["name"], fee_rate=c["fee_rate"], fixed_fee=c["fixed_fee"]))
+def add_default_channels(db: Session, store: Store) -> None:
+    for channel in load_templates()["channels"]:
+        db.add(
+            Channel(
+                store_id=store.id,
+                name=channel["name"],
+                fee_rate=channel["fee_rate"],
+                fixed_fee=channel["fixed_fee"],
+            )
+        )
 
 
-def apply(db: Session, store: Store, biz: str) -> dict:
-    """템플릿 메뉴·식자재를 가게에 넣음. 넣은 개수를 돌려줌"""
-    t = get(biz)
-    if not t:
+def apply_template(db: Session, store: Store, biz: str) -> dict:
+    """템플릿의 식자재와 메뉴를 가게에 추가하고 추가한 개수를 돌려준다."""
+    template = get_template(biz)
+    if not template:
         return {"menus": 0, "ingredients": 0}
-    ids: dict[str, int] = {}
-    for g in t["ingredients"]:
-        ing = Ingredient(store_id=store.id, name=g["name"], unit=g["unit"], buy_price=g["buy_price"], buy_qty=g["buy_qty"])
-        db.add(ing)
-        add_ing_history(ing, D0, g["buy_price"], g["buy_qty"], "import")
+
+    ingredient_ids: dict[str, int] = {}
+    for row in template["ingredients"]:
+        ingredient = Ingredient(store_id=store.id, name=row["name"], unit=row["unit"])
+        set_ingredient_price(ingredient, HISTORY_START, row["buy_price"], row["buy_qty"], "import")
+        db.add(ingredient)
         db.flush()
-        ids[g["key"]] = ing.id
-    for m in t["menus"]:
-        menu = Menu(store_id=store.id, name=m["name"], price=m["price"])
-        menu.recipe = [RecipeItem(ingredient_id=ids[r["ingredient"]], qty=r["qty"]) for r in m["recipe"] if r["ingredient"] in ids]
+        ingredient_ids[row["key"]] = ingredient.id
+
+    for row in template["menus"]:
+        menu = Menu(store_id=store.id, name=row["name"], price=row["price"])
+        menu.recipe = [
+            RecipeItem(ingredient_id=ingredient_ids[item["ingredient"]], qty=item["qty"])
+            for item in row["recipe"]
+            if item["ingredient"] in ingredient_ids
+        ]
+        set_menu_version(menu, HISTORY_START, menu.price, recipe_to_json(menu.recipe))
         db.add(menu)
         db.flush()
-        add_menu_history(menu, D0)
-    return {"menus": len(t["menus"]), "ingredients": len(t["ingredients"])}
+
+    return {"menus": len(template["menus"]), "ingredients": len(template["ingredients"])}
