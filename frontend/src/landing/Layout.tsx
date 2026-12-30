@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { Link, useLocation } from 'react-router'
 import { track } from '@/shared/analytics'
 import { SITE } from '@/shared/config'
@@ -7,73 +7,26 @@ import Toaster from '@/shared/Toaster'
 interface Props {
   title: string
   description: string
-  /** 현재 위치 (빵부스러기) */
   crumb?: ReactNode
-  /** 첫 화면: 모바일 하단 고정 버튼 표시 */
-  home?: boolean
+  /** 첫 화면에는 모바일 하단에 시작 버튼을 고정한다. */
+  isHome?: boolean
   children: ReactNode
 }
 
-/** 랜딩 공통 틀: 머리글 · 본문 · 바닥글 */
-export default function Layout({ title, description, crumb, home, children }: Props) {
-  const [scrolled, setScrolled] = useState(false)
-  const [mcta, setMcta] = useState(false)
-  const shell = useRef<HTMLDivElement>(null)
-  const { hash, pathname } = useLocation()
-
-  // 머리글 아래 구분선
-  useEffect(() => {
-    const on = () => setScrolled(scrollY > 8)
-    on()
-    addEventListener('scroll', on, { passive: true })
-    return () => removeEventListener('scroll', on)
-  }, [])
-
-  // 페이지 이동: #위치가 있으면 그곳으로, 없으면 맨 위로
-  useEffect(() => {
-    if (hash) document.getElementById(hash.slice(1))?.scrollIntoView()
-    else scrollTo(0, 0)
-  }, [hash, pathname])
-
-  // 모바일 고정 버튼: 첫 화면 버튼이 위로 사라지면 나타남
-  useEffect(() => {
-    if (!home) return
-    const anchor = shell.current?.querySelector('[data-hero-cta]')
-    if (!anchor || !('IntersectionObserver' in window)) return setMcta(true)
-    const io = new IntersectionObserver(([e]) => setMcta(!e.isIntersecting && e.boundingClientRect.top < 0))
-    io.observe(anchor)
-    return () => io.disconnect()
-  }, [home])
-
-  // 분석: data-track 붙은 링크·버튼 클릭, 자주 묻는 질문 펼침
-  useEffect(() => {
-    const el = shell.current
-    if (!el) return
-    const onClick = (e: MouseEvent) => {
-      const t = (e.target as Element).closest<HTMLElement>('[data-track]')
-      if (t) track(t.dataset.track!, { location: t.dataset.loc || '' })
-    }
-    const onToggle = (e: Event) => {
-      const d = e.target as HTMLDetailsElement
-      if (d.matches?.('.faq details') && d.open)
-        track('faq_open', { question: d.querySelector('summary')?.textContent?.trim() })
-    }
-    el.addEventListener('click', onClick)
-    el.addEventListener('toggle', onToggle, true)
-    return () => {
-      el.removeEventListener('click', onClick)
-      el.removeEventListener('toggle', onToggle, true)
-    }
-  }, [])
+export default function Layout({ title, description, crumb, isHome, children }: Props) {
+  const shellRef = useRef<HTMLDivElement>(null)
+  const isScrolled = useIsScrolled()
+  useScrollToHash()
+  useClickTracking(shellRef)
 
   return (
-    <div className="shell" ref={shell}>
+    <div className="shell" ref={shellRef}>
       <title>{title}</title>
       <meta name="description" content={description} />
       <a className="sr" href="#main">
         본문으로 건너뛰기
       </a>
-      <header className={'hd' + (scrolled ? ' scrolled' : '')}>
+      <header className={isScrolled ? 'hd scrolled' : 'hd'}>
         <div className="wrap">
           <Link className="logo" to="/" aria-label="domain 홈" translate="no">
             <img src="/img/logo.png" alt="domain" width={135} height={30} />
@@ -85,7 +38,7 @@ export default function Layout({ title, description, crumb, home, children }: Pr
             <Link to="/contact">문의하기</Link>
           </nav>
           <div className="hd-act">
-            <a className="login" href={SITE.appUrl + '#login'} data-track="login_click">
+            <a className="login" href={`${SITE.appUrl}#login`} data-track="login_click">
               로그인
             </a>{' '}
             <a className="btn btn-red btn-sm" href={SITE.appUrl} data-track="cta_click" data-loc="header">
@@ -99,7 +52,7 @@ export default function Layout({ title, description, crumb, home, children }: Pr
           {crumb}
         </nav>
       )}
-      <main id="main" className={home ? undefined : 'page'}>
+      <main id="main" className={isHome ? undefined : 'page'}>
         {children}
       </main>
       <footer className="ft">
@@ -139,7 +92,7 @@ export default function Layout({ title, description, crumb, home, children }: Pr
               </h3>
               <ul>
                 <li>
-                  이메일 <a href={'mailto:' + SITE.email}>{SITE.email}</a>
+                  이메일 <a href={`mailto:${SITE.email}`}>{SITE.email}</a>
                 </li>
                 <li>
                   카카오톡{' '}
@@ -149,7 +102,7 @@ export default function Layout({ title, description, crumb, home, children }: Pr
                 </li>
                 <li>
                   인스타그램{' '}
-                  <a href={'https://instagram.com/' + SITE.instagram.replace('@', '')} target="_blank" rel="noopener">
+                  <a href={SITE.instagramUrl} target="_blank" rel="noopener">
                     {SITE.instagram}
                   </a>
                 </li>
@@ -168,14 +121,75 @@ export default function Layout({ title, description, crumb, home, children }: Pr
           </p>
         </div>
       </footer>
-      {home && (
-        <div className={'mcta' + (mcta ? ' show' : '')}>
-          <a className="btn btn-red" href={SITE.appUrl} data-track="cta_click" data-loc="mobile_sticky">
-            무료로 시작하기
-          </a>
-        </div>
-      )}
+      {isHome && <StickyStartButton />}
       <Toaster />
     </div>
   )
+}
+
+/** 본문의 시작 버튼이 위로 사라지면 나타나는 모바일용 버튼 */
+function StickyStartButton() {
+  const [isVisible, setIsVisible] = useState(false)
+
+  useEffect(() => {
+    const startButton = document.querySelector('[data-hero-cta]')
+    if (!startButton) return
+    const observer = new IntersectionObserver(([entry]) =>
+      setIsVisible(!entry.isIntersecting && entry.boundingClientRect.top < 0),
+    )
+    observer.observe(startButton)
+    return () => observer.disconnect()
+  }, [])
+
+  return (
+    <div className={isVisible ? 'mcta show' : 'mcta'}>
+      <a className="btn btn-red" href={SITE.appUrl} data-track="cta_click" data-loc="mobile_sticky">
+        무료로 시작하기
+      </a>
+    </div>
+  )
+}
+
+function useIsScrolled() {
+  const [isScrolled, setIsScrolled] = useState(false)
+  useEffect(() => {
+    const update = () => setIsScrolled(scrollY > 8)
+    update()
+    addEventListener('scroll', update, { passive: true })
+    return () => removeEventListener('scroll', update)
+  }, [])
+  return isScrolled
+}
+
+/** 화면을 옮기면 #id 위치로, 없으면 맨 위로 스크롤한다. */
+function useScrollToHash() {
+  const { hash, pathname } = useLocation()
+  useEffect(() => {
+    if (hash) document.getElementById(hash.slice(1))?.scrollIntoView()
+    else scrollTo(0, 0)
+  }, [hash, pathname])
+}
+
+/** data-track 이 붙은 요소의 클릭과 자주 묻는 질문을 펼친 기록을 남긴다. */
+function useClickTracking(ref: RefObject<HTMLElement | null>) {
+  useEffect(() => {
+    const root = ref.current
+    if (!root) return
+    const handleClick = (event: MouseEvent) => {
+      const target = (event.target as Element).closest<HTMLElement>('[data-track]')
+      if (target?.dataset.track) track(target.dataset.track, { location: target.dataset.loc ?? '' })
+    }
+    const handleToggle = (event: Event) => {
+      const details = event.target as HTMLDetailsElement
+      if (!details.open || !details.matches('.faq details')) return
+      track('faq_open', { question: details.querySelector('summary')?.textContent?.trim() })
+    }
+    root.addEventListener('click', handleClick)
+    // toggle 은 버블링하지 않아 캡처 단계에서 받는다
+    root.addEventListener('toggle', handleToggle, true)
+    return () => {
+      root.removeEventListener('click', handleClick)
+      root.removeEventListener('toggle', handleToggle, true)
+    }
+  }, [ref])
 }

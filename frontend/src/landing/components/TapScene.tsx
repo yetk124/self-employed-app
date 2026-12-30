@@ -1,85 +1,83 @@
 import { useEffect, useRef, useState } from 'react'
 import InView from './InView'
-import { motionPaused, reducedMotion, usePlaying } from './play'
+import { isMotionPaused, prefersReducedMotion, useIsPlaying } from './motion'
 
-const ROWS = [
-  { name: '김치찌개', price: 5770, base: 6 },
-  { name: '제육볶음', price: 7265, base: 4 },
-  { name: '된장찌개', price: 4735, base: 3 },
+const MENUS = [
+  { name: '김치찌개', profit: 5770, initialCount: 6 },
+  { name: '제육볶음', profit: 7265, initialCount: 4 },
+  { name: '된장찌개', profit: 4735, initialCount: 3 },
 ]
-/** 손가락이 누르는 순서 */
-const ORDER = [0, 1, 0, 2, 1, 0]
-const won = (n: number) => n.toLocaleString('ko-KR') + '원'
+const INITIAL_COUNTS = MENUS.map(({ initialCount }) => initialCount)
+/** 손가락이 누르는 메뉴 순서 */
+const TAP_ORDER = [0, 1, 0, 2, 1, 0]
+/** 숫자가 계속 커지지 않게 이만큼 누르면 처음으로 되돌린다. */
+const TAPS_PER_CYCLE = TAP_ORDER.length * 3
+const TAP_INTERVAL_MS = 1100
+const COUNT_DELAY_MS = 180
+const BUMP_END_MS = 400
 
-/** 3단계 장면: + 버튼을 톡톡 누르면 오늘 이익이 올라감 */
+/** + 버튼을 누를 때마다 오늘 이익이 올라가는 장면 */
 export default function TapScene() {
   return (
     <InView className="scene sc-tap" aria-hidden="true" loop>
-      <Mini />
+      <SalesDemo />
     </InView>
   )
 }
 
-function Mini() {
-  const play = usePlaying()
-  const [cnt, setCnt] = useState(ROWS.map((r) => r.base))
-  const [k, setK] = useState(0)
-  const [bump, setBump] = useState<number | null>(null)
-  const plus = useRef<(HTMLSpanElement | null)[]>([])
-  const finger = useRef<HTMLSpanElement>(null)
-  const total = cnt.reduce((a, c, i) => a + c * ROWS[i].price, 0)
+function SalesDemo() {
+  const isPlaying = useIsPlaying()
+  const [counts, setCounts] = useState(INITIAL_COUNTS)
+  const [tapCount, setTapCount] = useState(0)
+  const [bumpedIndex, setBumpedIndex] = useState<number | null>(null)
+  const buttonRefs = useRef<(HTMLSpanElement | null)[]>([])
+  const fingerRef = useRef<HTMLSpanElement>(null)
+  const totalProfit = MENUS.reduce((sum, { profit }, index) => sum + profit * counts[index], 0)
 
   useEffect(() => {
-    if (!play || reducedMotion()) return
-    const t = setInterval(() => {
-      if (motionPaused()) return
-      setK((x) => x + 1)
-    }, 1100)
-    return () => clearInterval(t)
-  }, [play])
+    if (!isPlaying || prefersReducedMotion()) return
+    const timer = setInterval(() => {
+      if (!isMotionPaused()) setTapCount((count) => count + 1)
+    }, TAP_INTERVAL_MS)
+    return () => clearInterval(timer)
+  }, [isPlaying])
 
-  // k 가 바뀔 때마다 손가락을 옮기고, 잠깐 뒤 숫자를 올림
   useEffect(() => {
-    if (k === 0) return
-    const row = ORDER[(k - 1) % ORDER.length]
-    const pl = plus.current[row],
-      f = finger.current
-    if (pl && f) {
-      f.style.left = pl.offsetLeft - 4 + 'px'
-      f.style.top = pl.offsetTop - 4 + 'px'
-      f.classList.remove('tap')
-      void f.offsetWidth
-      f.classList.add('tap')
-    }
-    const t1 = setTimeout(() => {
-      setCnt((c) => (k % 18 === 0 ? ROWS.map((r) => r.base) : c.map((v, i) => (i === row ? v + 1 : v))))
-      setBump(row)
-    }, 180)
-    const t2 = setTimeout(() => setBump(null), 400)
+    if (!tapCount) return
+    const target = TAP_ORDER[(tapCount - 1) % TAP_ORDER.length]
+    moveFinger(fingerRef.current, buttonRefs.current[target])
+
+    const countTimer = setTimeout(() => {
+      setCounts((current) =>
+        tapCount % TAPS_PER_CYCLE ? current.map((count, i) => (i === target ? count + 1 : count)) : INITIAL_COUNTS,
+      )
+      setBumpedIndex(target)
+    }, COUNT_DELAY_MS)
+    const bumpTimer = setTimeout(() => setBumpedIndex(null), BUMP_END_MS)
     return () => {
-      clearTimeout(t1)
-      clearTimeout(t2)
+      clearTimeout(countTimer)
+      clearTimeout(bumpTimer)
     }
-  }, [k])
+  }, [tapCount])
 
   return (
     <>
       <div className="mini">
-        {ROWS.map((r, i) => (
-          <div className="mrow" key={r.name}>
-            <span>{r.name}</span>
-            <span className={'cnt num' + (bump === i ? ' bump' : '')}>{cnt[i]}</span>
+        {MENUS.map(({ name }, index) => (
+          <div className="mrow" key={name}>
+            <span>{name}</span>
+            <span className={bumpedIndex === index ? 'cnt num bump' : 'cnt num'}>{counts[index]}</span>
             <span
               className="plus"
-              ref={(el) => {
-                plus.current[i] = el
+              ref={(element) => {
+                buttonRefs.current[index] = element
               }}
             >
               +
             </span>
           </div>
         ))}
-        <span className="finger" ref={finger} />
+        <span className="finger" ref={fingerRef} />
       </div>
       <img
         loading="lazy"
@@ -90,10 +88,20 @@ function Mini() {
         height={205}
         alt=""
       />
-      <span className={'say say-w tail-br total' + (k > 0 ? ' up' : '')} key={total}>
+      <span className={`say say-w tail-br total${tapCount ? ' up' : ''}`} key={totalProfit}>
         <small>오늘 이익</small>
-        <b className="num">{won(total)}</b>
+        <b className="num">{totalProfit.toLocaleString('ko-KR')}원</b>
       </span>
     </>
   )
+}
+
+function moveFinger(finger: HTMLElement | null, button: HTMLElement | null) {
+  if (!finger || !button) return
+  finger.style.left = `${button.offsetLeft - 4}px`
+  finger.style.top = `${button.offsetTop - 4}px`
+  // 같은 애니메이션을 다시 시작하려면 클래스를 뺀 상태로 한 번 그려야 한다
+  finger.classList.remove('tap')
+  void finger.offsetWidth
+  finger.classList.add('tap')
 }

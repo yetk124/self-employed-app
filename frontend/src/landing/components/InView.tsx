@@ -1,36 +1,38 @@
 import { useEffect, useRef, useState, type HTMLAttributes } from 'react'
-import { PlayCtx } from './play'
+import { PlayContext } from './motion'
 
 interface Props extends HTMLAttributes<HTMLDivElement> {
-  /** 반복 모션: 화면 밖으로 나가면 멈추고 다시 들어오면 재생 */
+  /** 화면 밖으로 나가면 멈추고 다시 들어오면 처음부터 재생한다. */
   loop?: boolean
 }
 
-/** 화면에 35% 이상 보이면 .play 를 붙여 모션을 시작하는 상자 */
+const VISIBLE_RATIO = 0.35
+
+/** 일정 비율 이상 보이면 play 클래스를 붙여 모션을 시작하는 상자 */
 export default function InView({ loop, className, children, ...rest }: Props) {
   const ref = useRef<HTMLDivElement>(null)
-  // IntersectionObserver 가 없는 옛 브라우저는 처음부터 재생
-  const [play, setPlay] = useState(() => !('IntersectionObserver' in window))
+  const [isPlaying, setIsPlaying] = useState(false)
 
   useEffect(() => {
-    const el = ref.current
-    if (!el || !('IntersectionObserver' in window)) return
-    const io = new IntersectionObserver(
-      ([e]) => {
-        if (e.isIntersecting) {
-          setPlay(true)
-          if (!loop) io.disconnect()
-        } else if (loop) setPlay(false)
+    if (!ref.current) return
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          setIsPlaying(true)
+          if (!loop) observer.disconnect()
+        } else if (loop) {
+          setIsPlaying(false)
+        }
       },
-      { threshold: 0.35 },
+      { threshold: VISIBLE_RATIO },
     )
-    io.observe(el)
-    return () => io.disconnect()
+    observer.observe(ref.current)
+    return () => observer.disconnect()
   }, [loop])
 
   return (
-    <div ref={ref} className={className + (play ? ' play' : '')} {...rest}>
-      <PlayCtx.Provider value={play}>{children}</PlayCtx.Provider>
+    <div ref={ref} className={isPlaying ? `${className} play` : className} {...rest}>
+      <PlayContext.Provider value={isPlaying}>{children}</PlayContext.Provider>
     </div>
   )
 }

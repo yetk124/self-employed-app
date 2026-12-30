@@ -2,12 +2,12 @@ import { useEffect, useState } from 'react'
 import { onToast } from './toast'
 
 export default function Toaster() {
-  const [msg, setMsg] = useState<string | null>(null)
-  useEffect(() => onToast(setMsg), [])
-  if (!msg) return null
+  const [message, setMessage] = useState<string | null>(null)
+  useEffect(() => onToast(setMessage), [])
+  if (!message) return null
   return (
-    <div className="toast" role="status" key={msg}>
-      {msg}
+    <div className="toast" role="status" key={message}>
+      {message}
     </div>
   )
 }

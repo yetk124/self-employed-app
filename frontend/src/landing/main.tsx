@@ -13,7 +13,7 @@ import Terms from './pages/Terms'
 import Thanks from './pages/Thanks'
 
 initAnalytics()
-// 모션 CSS: JS가 켜졌을 때만 "처음엔 숨겼다가 나타나기" 적용
+// 스크립트가 실행될 때만 요소를 숨겼다가 나타내는 모션을 쓴다
 document.documentElement.classList.add('js')
 
 createRoot(document.getElementById('root')!).render(

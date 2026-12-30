@@ -1,38 +1,14 @@
 import { Link } from 'react-router'
 import { SITE } from '@/shared/config'
+import Breadcrumb from '../components/Breadcrumb'
+import { readInquiry } from '../inquiry'
 import Layout from '../Layout'
 
-interface Inquiry {
-  type: string
-  name: string
-  email: string
-}
-/** 방금 보낸 문의 요약 (문의하기 화면에서 저장) */
-function readInquiry(): Inquiry | null {
-  try {
-    return JSON.parse(sessionStorage.getItem('domain.inquiry') || 'null')
-  } catch {
-    return null
-  }
-}
-
 export default function Thanks() {
-  const p = readInquiry()
+  const inquiry = readInquiry()
   return (
     <Layout
-      crumb={
-        <ol>
-          <li>
-            <Link to="/">홈</Link>
-          </li>
-          <li>
-            <Link to="/contact">문의하기</Link>
-          </li>
-          <li>
-            <span aria-current="page">접수 완료</span>
-          </li>
-        </ol>
-      }
+      crumb={<Breadcrumb parents={[{ label: '문의하기', to: '/contact' }]} current="접수 완료" />}
       title="문의 접수 완료 | domain"
       description="문의가 접수됐어요. 평일 기준 24시간 안에 이메일로 답변드릴게요."
     >
@@ -50,16 +26,16 @@ export default function Thanks() {
         <p className="lead" style={{ marginInline: 'auto' }}>
           남겨 주신 이메일로 <b>{SITE.reply}</b>드릴게요.
         </p>
-        {p && (
+        {inquiry && (
           <dl className="summary">
             {[
-              ['문의 유형', p.type],
-              ['이름', p.name],
-              ['답변 받을 이메일', p.email],
-            ].map(([k, v]) => (
-              <div key={k}>
-                <dt>{k}</dt>
-                <dd>{v}</dd>
+              ['문의 유형', inquiry.type],
+              ['이름', inquiry.name],
+              ['답변 받을 이메일', inquiry.email],
+            ].map(([label, value]) => (
+              <div key={label}>
+                <dt>{label}</dt>
+                <dd>{value}</dd>
               </div>
             ))}
           </dl>

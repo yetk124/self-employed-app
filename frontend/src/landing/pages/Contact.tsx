@@ -1,80 +1,71 @@
-import { useRef, useState, type FormEvent } from 'react'
+import { Fragment, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { track } from '@/shared/analytics'
-import { ENV, SITE } from '@/shared/config'
+import { SITE } from '@/shared/config'
 import { toast } from '@/shared/toast'
+import Breadcrumb from '../components/Breadcrumb'
+import { sendInquiry } from '../inquiry'
 import Layout from '../Layout'
 
-type Field = 'name' | 'email' | 'msg' | 'agree'
-const emailOk = (v: string) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)
+type Field = 'name' | 'email' | 'message' | 'agree'
+type Errors = Partial<Record<Field, string>>
+
+const FIELD_ORDER: Field[] = ['name', 'email', 'message', 'agree']
+const INQUIRY_TYPES = ['사용 방법', '오류 신고', '기능 제안', '제휴·기타']
+const BIZ_TYPES = ['한식', '카페·디저트', '분식', '중식·일식·양식', '주점', '기타']
+const MIN_MESSAGE_LENGTH = 5
+
+function validate(values: FormValues): Errors {
+  const errors: Errors = {}
+  if (!values.name.trim()) errors.name = '이름을 입력해 주세요.'
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(values.email))
+    errors.email = '답변 받을 이메일을 정확히 입력해 주세요. 예: owner@example.com'
+  if (values.message.trim().length < MIN_MESSAGE_LENGTH) errors.message = '문의 내용을 5자 이상 적어 주세요.'
+  if (!values.agree) errors.agree = '개인정보 수집에 동의해야 문의를 보낼 수 있어요.'
+  return errors
+}
+
+/** 체크하지 않은 agree 는 폼 데이터에 들어 있지 않다. */
+type FormValues = Record<'type' | 'name' | 'email' | 'biz' | 'message', string> & { agree?: string }
 
 export default function Contact() {
-  const nav = useNavigate()
-  const form = useRef<HTMLFormElement>(null)
-  const [err, setErr] = useState<Partial<Record<Field, string>>>({})
-  const [busy, setBusy] = useState(false)
+  const navigate = useNavigate()
+  const [errors, setErrors] = useState<Errors>({})
+  const [isSending, setIsSending] = useState(false)
 
-  const submit = async (e: FormEvent) => {
-    e.preventDefault()
-    const f = form.current!
-    const d = Object.fromEntries(new FormData(f)) as Record<string, string>
-    const ne: typeof err = {}
-    if (!(d.name || '').trim()) ne.name = '이름을 입력해 주세요.'
-    if (!emailOk(d.email || '')) ne.email = '답변 받을 이메일을 정확히 입력해 주세요. 예: owner@example.com'
-    if ((d.message || '').trim().length < 5) ne.msg = '문의 내용을 5자 이상 적어 주세요.'
-    if (!d.agree) ne.agree = '개인정보 수집에 동의해야 문의를 보낼 수 있어요.'
-    setErr(ne)
-    const first = (Object.keys(ne) as Field[])[0]
-    if (first) {
-      const el = f.elements.namedItem(first === 'msg' ? 'message' : first) as HTMLElement | null
-      el?.focus()
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const form = event.currentTarget
+    const values = Object.fromEntries(new FormData(form)) as FormValues
+    const nextErrors = validate(values)
+    setErrors(nextErrors)
+    const firstInvalid = FIELD_ORDER.find((field) => nextErrors[field])
+    if (firstInvalid) {
+      form.querySelector<HTMLElement>(`[name=${firstInvalid}]`)?.focus()
       return
     }
-    setBusy(true)
-    const payload = {
-      type: d.type,
-      name: d.name.trim(),
-      email: d.email.trim(),
-      biz: d.biz || '',
-      message: d.message.trim(),
-      sentAt: new Date().toISOString(),
-    }
+
+    setIsSending(true)
     try {
-      // 서버 주소(VITE_API_BASE)가 있으면 FastAPI /api/inquiries 로 보냄
-      if (ENV.apiBase) {
-        const r = await fetch(ENV.apiBase.replace(/\/+$/, '') + '/api/inquiries', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-        })
-        if (!r.ok) throw new Error()
-      }
-      try {
-        sessionStorage.setItem('domain.inquiry', JSON.stringify(payload))
-      } catch {
-        /* 무시 */
-      }
-      track('inquiry_submit', { type: payload.type })
-      nav('/thanks')
+      await sendInquiry({
+        type: values.type,
+        name: values.name.trim(),
+        email: values.email.trim(),
+        biz: values.biz,
+        message: values.message.trim(),
+        sentAt: new Date().toISOString(),
+      })
+      track('inquiry_submit', { type: values.type })
+      navigate('/thanks')
     } catch {
-      setBusy(false)
+      setIsSending(false)
       toast('문의를 보내지 못했어요. 잠시 후 다시 시도하거나 이메일로 보내 주세요.')
     }
   }
-  const inv = (k: Field) => (err[k] ? true : undefined)
 
   return (
     <Layout
-      crumb={
-        <ol>
-          <li>
-            <Link to="/">홈</Link>
-          </li>
-          <li>
-            <span aria-current="page">문의하기</span>
-          </li>
-        </ol>
-      }
+      crumb={<Breadcrumb current="문의하기" />}
       title="문의하기 | domain"
       description="domain 서비스 이용, 제휴, 오류 신고를 남겨 주세요. 평일 10~18시, 접수 후 24시간 안에 답변드려요."
     >
@@ -82,17 +73,18 @@ export default function Contact() {
         <h1>무엇이든 물어보세요</h1>
         <p className="lead">사용 방법, 오류, 제휴 제안 모두 좋아요. 남겨 주신 이메일로 답변드려요.</p>
         <div className="two">
-          <form className="card" id="inq" noValidate ref={form} onSubmit={submit}>
+          <form className="card" id="inq" noValidate onSubmit={submit}>
             <div className="field">
               <span className="lb" id="t-l">
                 문의 유형 <span className="req">*</span>
               </span>
               <div className="chips" role="radiogroup" aria-labelledby="t-l">
-                <input type="radio" name="type" id="t1" value="사용 방법" defaultChecked />
-                <label htmlFor="t1">사용 방법</label> <input type="radio" name="type" id="t2" value="오류 신고" />
-                <label htmlFor="t2">오류 신고</label> <input type="radio" name="type" id="t3" value="기능 제안" />
-                <label htmlFor="t3">기능 제안</label> <input type="radio" name="type" id="t4" value="제휴·기타" />
-                <label htmlFor="t4">제휴·기타</label>
+                {INQUIRY_TYPES.map((type, index) => (
+                  <Fragment key={type}>
+                    <input type="radio" name="type" id={`t${index + 1}`} value={type} defaultChecked={index === 0} />
+                    <label htmlFor={`t${index + 1}`}>{type}</label>{' '}
+                  </Fragment>
+                ))}
               </div>
             </div>
             <div className="field">
@@ -106,10 +98,10 @@ export default function Contact() {
                 autoComplete="name"
                 placeholder="예: 홍길동…"
                 required
-                aria-invalid={inv('name')}
+                aria-invalid={!!errors.name || undefined}
               />
               <span className="err" id="e-name">
-                {err.name}
+                {errors.name}
               </span>
             </div>
             <div className="field">
@@ -126,22 +118,19 @@ export default function Contact() {
                 placeholder="예: owner@example.com…"
                 spellCheck={false}
                 required
-                aria-invalid={inv('email')}
+                aria-invalid={!!errors.email || undefined}
               />
               <span className="err" id="e-email">
-                {err.email}
+                {errors.email}
               </span>
             </div>
             <div className="field">
               <label htmlFor="f-biz">업종</label>
               <select className="inp" id="f-biz" name="biz">
                 <option value="">선택 안 함</option>
-                <option>한식</option>
-                <option>카페·디저트</option>
-                <option>분식</option>
-                <option>중식·일식·양식</option>
-                <option>주점</option>
-                <option>기타</option>
+                {BIZ_TYPES.map((bizType) => (
+                  <option key={bizType}>{bizType}</option>
+                ))}
               </select>
             </div>
             <div className="field">
@@ -155,24 +144,24 @@ export default function Contact() {
                 maxLength={2000}
                 placeholder="어떤 점이 궁금한지 적어 주세요…"
                 required
-                aria-invalid={inv('msg')}
+                aria-invalid={!!errors.message || undefined}
               />
               <span className="err" id="e-msg">
-                {err.msg}
+                {errors.message}
               </span>
             </div>
             <label className="agree">
-              <input type="checkbox" id="f-agree" name="agree" aria-invalid={inv('agree')} />
+              <input type="checkbox" id="f-agree" name="agree" aria-invalid={!!errors.agree || undefined} />
               <span>
                 문의 답변을 위해 이름과 이메일을 수집하고, 답변 후 6개월 동안 보관하는 데 동의해요.{' '}
                 <span className="req">*</span>
               </span>
             </label>{' '}
             <span className="err" id="e-agree" style={{ display: 'block', margin: '-12px 0 16px' }}>
-              {err.agree}
+              {errors.agree}
             </span>{' '}
-            <button className="btn btn-red" type="submit" style={{ width: '100%' }} disabled={busy}>
-              {busy ? '보내는 중…' : '문의 보내기'}
+            <button className="btn btn-red" type="submit" style={{ width: '100%' }} disabled={isSending}>
+              {isSending ? '보내는 중…' : '문의 보내기'}
             </button>
           </form>
           <aside className="card info" aria-label="다른 연락 방법">
@@ -201,7 +190,7 @@ export default function Contact() {
                 <b>
                   이메일 <span className="tmp">임시</span>
                 </b>
-                <a href={'mailto:' + SITE.email}>{SITE.email}</a>
+                <a href={`mailto:${SITE.email}`}>{SITE.email}</a>
                 <button className="copybtn" type="button" data-copy="email">
                   복사
                 </button>
@@ -237,7 +226,7 @@ export default function Contact() {
                 <b>
                   인스타그램 <span className="tmp">임시</span>
                 </b>
-                <a href={'https://instagram.com/' + SITE.instagram.replace('@', '')} target="_blank" rel="noopener">
+                <a href={SITE.instagramUrl} target="_blank" rel="noopener">
                   {SITE.instagram}
                 </a>
               </div>
