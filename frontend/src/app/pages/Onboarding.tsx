@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { track } from '@/shared/analytics'
 import { toast } from '@/shared/toast'
@@ -9,14 +9,13 @@ import { importLocal, syncOn } from '../api/sync'
 import { seed } from '../lib/seed'
 import { askNotify } from '../lib/pwa'
 import { store, useStore } from '../state/store'
-import { useUi } from '../state/ui'
 import type { BizKey } from '../types'
 
 /** 첫 설정 3단계: 업종 → 가게 이름 → 영업 시간·알림. 로그인 상태면 끝날 때 서버에 가게를 만들어요 (POST /api/import) */
 export default function Onboarding() {
   const S = useStore()
   const nav = useNavigate()
-  const { skipGate } = useUi()
+  const subRef = useRef<HTMLDivElement>(null)
   const [step, setStep] = useState(1)
   const [biz, setBiz] = useState<BizKey | 'blank' | ''>('')
   const [sub, setSub] = useState('')
@@ -66,12 +65,9 @@ export default function Onboarding() {
         setBusy(false)
       }
     }
-    nav(biz === 'blank' ? '/manage?tab=ing' : '/')
+    nav('/')
     scrollTo(0, 0)
-    toast(
-      biz === 'blank' ? '식자재부터 등록해 볼까요? 오른쪽 위 + 를 누르세요.' : '준비 끝! 오늘 판매를 입력해 보세요.',
-    )
-    skipGate()
+    toast('가게가 준비됐어요.')
   }
 
   const next = () => {
@@ -92,9 +88,13 @@ export default function Onboarding() {
           <span style={{ width: 40 }} />
         )}
         <span className="label num">{step} / 3</span>
-        <button className="link" onClick={() => void finish(true)} style={{ paddingInline: 8 }}>
-          건너뛰기
-        </button>
+        {step > 1 ? (
+          <button className="link" onClick={() => void finish(true)} style={{ paddingInline: 8 }}>
+            건너뛰기
+          </button>
+        ) : (
+          <span style={{ width: 40 }} />
+        )}
       </header>
       <div className="ob">
         <div className="prog" aria-label={`${step}/3단계`}>
@@ -111,10 +111,11 @@ export default function Onboarding() {
               onPick={(k) => {
                 setBiz(k)
                 setSub('')
+                requestAnimationFrame(() => subRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }))
               }}
             />
             {b && (
-              <div className="biz-sub">
+              <div className="biz-sub" ref={subRef}>
                 <span>
                   어떤 가게에 더 가까워요? <small>(선택)</small>
                 </span>
@@ -163,6 +164,7 @@ export default function Onboarding() {
                 value={name}
                 placeholder="예: 월곡 김치찌개…"
                 onChange={(e) => setName(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && next()}
               />
             </label>
           </>
@@ -201,9 +203,11 @@ export default function Onboarding() {
             </div>
           </>
         )}
-        <button className="btn primary block" style={{ marginTop: 28 }} onClick={next} disabled={busy}>
-          {step < 3 ? '다음' : busy ? '가게 만드는 중…' : '시작하기'}
-        </button>
+        <div className="ob-foot">
+          <button className="btn primary block" onClick={next} disabled={busy || (step === 1 && !biz)}>
+            {step === 1 && !biz ? '업종을 골라 주세요' : step < 3 ? '다음' : busy ? '가게 만드는 중…' : '시작하기'}
+          </button>
+        </div>
       </div>
     </>
   )

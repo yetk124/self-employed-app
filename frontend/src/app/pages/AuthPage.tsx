@@ -7,7 +7,7 @@ import SocialButtons from '../components/SocialButtons'
 import { store, useStore } from '../state/store'
 import { useUi } from '../state/ui'
 
-type Err = Partial<Record<'email' | 'pw' | 'pw2' | 'agree' | 'form', string>>
+type Err = Partial<Record<'email' | 'pw' | 'agree' | 'form', string>>
 
 /** 로그인·가입: 카카오 · 구글 · 이메일 */
 export default function AuthPage() {
@@ -16,10 +16,15 @@ export default function AuthPage() {
   const { auth, setAuth, signedIn, open } = useUi()
   const [email, setEmail] = useState('')
   const [pw, setPw] = useState('')
-  const [pw2, setPw2] = useState('')
-  const [agree, setAgree] = useState({ terms: false, privacy: false, mkt: false })
+  const [showPw, setShowPw] = useState(false)
+  const [agree, setAgreeState] = useState({ terms: false, privacy: false, mkt: false })
   const [err, setErr] = useState<Err>({})
   const [busy, setBusy] = useState(false)
+
+  const setAgree = (a: typeof agree) => {
+    setAgreeState(a)
+    if (a.terms && a.privacy) setErr((x) => ({ ...x, agree: '' }))
+  }
 
   const leave = () => {
     if (auth.mode === 'email') {
@@ -42,11 +47,17 @@ export default function AuthPage() {
     }
   }
 
+  // 처음 온 사람은 돌아갈 화면이 없어서 뒤로 버튼을 보여주지 않아요
+  const canLeave = auth.mode === 'email' || S.onboarded
   const back = (
     <header className="top">
-      <button className="iconbtn" onClick={leave} aria-label="뒤로">
-        <Icon name="l" />
-      </button>
+      {canLeave ? (
+        <button className="iconbtn" onClick={leave} aria-label="뒤로">
+          <Icon name="l" />
+        </button>
+      ) : (
+        <span style={{ height: 40 }} />
+      )}
       <span />
       <span style={{ width: 40 }} />
     </header>
@@ -57,35 +68,27 @@ export default function AuthPage() {
       <>
         {back}
         <div className="auth">
+          <img className="pet" src="/img/mascot-happy.webp" width="132" height="168" alt="" />
           <img className="logo" src="/img/logo.png" width="455" height="102" alt="domain" />
-          <h1>3초 만에 시작하기</h1>
+          <h1>오늘 장사, 얼마 남았을까요?</h1>
           <p className="sub">
-            가입하면 입력한 기록이 안전하게 저장되고
+            판매 개수만 누르면
             <br />
-            휴대폰을 바꿔도 그대로 이어서 쓸 수 있어요.
+            재료비와 수수료를 뺀 진짜 이익을 알려 드려요.
           </p>
-          <SocialButtons onOauth={oauth} onEmail={() => setAuth({ mode: 'email', tab: 'signup' })} divider />
-          <p
-            style={{
-              margin: '16px 0 0',
-              fontSize: 'var(--hwp-font-headline-2)',
-              color: 'var(--hwp-color-text-secondary)',
-            }}
-          >
-            이미 이메일로 가입했나요?{' '}
-            <button
-              className="link"
-              style={{ fontSize: 'inherit' }}
-              onClick={() => setAuth({ mode: 'email', tab: 'login' })}
-            >
+          {!S.user && (
+            <button className="btn primary block" onClick={() => (S.onboarded ? leave() : nav('/onboarding'))}>
+              {S.onboarded ? '로그인 없이 계속 쓰기' : '가입 없이 바로 써보기'}
+            </button>
+          )}
+          <div className="or">기록을 안전하게 보관하려면</div>
+          <SocialButtons onOauth={oauth} onEmail={() => setAuth({ mode: 'email', tab: 'signup' })} />
+          <p className="auth-login">
+            이미 이메일로 가입했나요?
+            <button className="link" onClick={() => setAuth({ mode: 'email', tab: 'login' })}>
               이메일 로그인
             </button>
           </p>
-          {!S.user && (
-            <button className="later" onClick={() => (S.onboarded ? leave() : nav('/onboarding'))}>
-              가입 없이 시작할게요
-            </button>
-          )}
           {AUTH_MOCK && (
             <p className="mode">지금은 체험 모드예요. 실제 카카오·구글 연결 없이 이 기기 안에서만 로그인돼요.</p>
           )}
@@ -103,9 +106,13 @@ export default function AuthPage() {
     if (!emailOk(em)) er.email = '이메일 형식을 확인해 주세요. 예: owner@example.com'
     if (su && !pwOk(pw)) er.pw = '비밀번호는 영문과 숫자를 섞어 8자 이상으로 만들어 주세요.'
     if (!su && !pw) er.pw = '비밀번호를 입력해 주세요.'
-    if (su && pw2 !== pw) er.pw2 = '비밀번호가 서로 달라요.'
     if (su && !(agree.terms && agree.privacy)) er.agree = '필수 항목에 동의해야 가입할 수 있어요.'
-    if (Object.keys(er).length) return setErr(er)
+    if (Object.keys(er).length) {
+      setErr(er)
+      const first = er.email ? 'email' : er.pw ? 'password' : ''
+      if (first) (e.target as HTMLFormElement).querySelector<HTMLInputElement>(`[name=${first}]`)?.focus()
+      return
+    }
     setBusy(true)
     setErr({})
     try {
@@ -156,41 +163,37 @@ export default function AuthPage() {
               autoComplete="email"
               inputMode="email"
               value={email}
-              placeholder="예: owner@example.com…"
+              placeholder="owner@example.com"
+              aria-invalid={!!err.email}
               spellCheck={false}
               autoCapitalize="off"
               onChange={(e) => (setEmail(e.target.value), setErr((x) => ({ ...x, email: '' })))}
             />
-            <span className="ferr">{err.email}</span>
+            <small className="ferr bad">{err.email}</small>
           </label>
           <label className="field" style={{ marginTop: 6 }}>
             <span>비밀번호</span>
-            <input
-              name="password"
-              className="inp"
-              type="password"
-              autoComplete={su ? 'new-password' : 'current-password'}
-              value={pw}
-              placeholder={su ? '영문과 숫자 포함 8자 이상…' : '비밀번호…'}
-              onChange={(e) => (setPw(e.target.value), setErr((x) => ({ ...x, pw: '' })))}
-            />
-            <span className="ferr">{err.pw}</span>
+            <span className="pw">
+              <input
+                name="password"
+                className="inp"
+                type={showPw ? 'text' : 'password'}
+                autoComplete={su ? 'new-password' : 'current-password'}
+                value={pw}
+                placeholder="비밀번호"
+                aria-invalid={!!err.pw}
+                onChange={(e) => (setPw(e.target.value), setErr((x) => ({ ...x, pw: '' })))}
+              />
+              <button type="button" onClick={() => setShowPw(!showPw)}>
+                {showPw ? '숨기기' : '보기'}
+              </button>
+            </span>
+            <small className={'ferr' + (err.pw ? ' bad' : '')}>
+              {err.pw || (su ? '영문과 숫자를 섞어 8자 이상' : '')}
+            </small>
           </label>
           {su ? (
             <>
-              <label className="field" style={{ marginTop: 6 }}>
-                <span>비밀번호 확인</span>
-                <input
-                  name="password-confirm"
-                  className="inp"
-                  type="password"
-                  autoComplete="new-password"
-                  value={pw2}
-                  placeholder="한 번 더 입력…"
-                  onChange={(e) => (setPw2(e.target.value), setErr((x) => ({ ...x, pw2: '' })))}
-                />
-                <span className="ferr">{err.pw2}</span>
-              </label>
               <div className="agrees">
                 <label className="agree all">
                   <input
@@ -240,7 +243,7 @@ export default function AuthPage() {
                   </span>
                 </label>
               </div>
-              <p className="ferr" style={{ margin: '6px 0 0' }}>
+              <p className="ferr bad" style={{ margin: '6px 0 0' }}>
                 {err.agree}
               </p>
             </>

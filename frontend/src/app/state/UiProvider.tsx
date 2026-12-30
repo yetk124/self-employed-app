@@ -24,7 +24,6 @@ export default function UiProvider({ children }: { children: ReactNode }) {
   const [ch, setCh] = useState('hall')
   const [layer, setLayer] = useState<Layer | null>(null)
   const [auth, setAuthState] = useState<AuthUi>({ mode: 'main', tab: 'signup', from: '/' })
-  const pending = useRef<Layer | null>(null)
   const gateSkipped = useRef(readGateSkip())
 
   const go = useCallback(
@@ -38,16 +37,8 @@ export default function UiProvider({ children }: { children: ReactNode }) {
   const open = useCallback((l: Layer) => setLayer(l), [])
   const close = useCallback(() => setLayer(null), [])
 
-  const runPending = useCallback(() => {
-    const l = pending.current
-    pending.current = null
-    if (l) setTimeout(() => setLayer(l), 50)
-  }, [])
-
-  const gate = useCallback((l: Layer) => {
-    if (store.get().user || gateSkipped.current) return setLayer(l)
-    pending.current = l
-    setLayer({ kind: 'gate' })
+  const nudgeLogin = useCallback(() => {
+    setLayer(store.get().user || gateSkipped.current ? null : { kind: 'gate' })
   }, [])
 
   const skipGate = useCallback(() => {
@@ -58,23 +49,17 @@ export default function UiProvider({ children }: { children: ReactNode }) {
       /* 무시 */
     }
     setLayer(null)
-    runPending()
-  }, [runPending])
-
-  const openReceipt = useCallback(() => {
-    const go = () =>
-      store.get().ocrGuideSeen ? setLayer({ kind: 'receipt' }) : setLayer({ kind: 'guide', thenReceipt: true })
-    if (store.get().user || gateSkipped.current) go()
-    else {
-      pending.current = store.get().ocrGuideSeen ? { kind: 'receipt' } : { kind: 'guide', thenReceipt: true }
-      setLayer({ kind: 'gate' })
-    }
   }, [])
+
+  const openReceipt = useCallback(
+    () => setLayer(store.get().ocrGuideSeen ? { kind: 'receipt' } : { kind: 'guide', thenReceipt: true }),
+    [],
+  )
 
   const salesToday = useCallback(() => {
     setSel(todayKey())
-    gate({ kind: 'sales' })
-  }, [gate])
+    setLayer({ kind: 'sales' })
+  }, [])
 
   const setAuth = useCallback((p: Partial<AuthUi>) => setAuthState((a) => ({ ...a, ...p })), [])
   const openAuth = useCallback(
@@ -104,10 +89,9 @@ export default function UiProvider({ children }: { children: ReactNode }) {
         const from = auth.from && !['/auth', '/onboarding'].includes(auth.from) ? auth.from : '/'
         nav(from)
         if (r !== 'imported') toast(`${PROV[u.provider]} 계정으로 로그인했어요.`)
-        runPending()
       }
     },
-    [auth.from, nav, runPending],
+    [auth.from, nav],
   )
 
   // 앱을 열 때 이미 로그인돼 있으면 서버 최신 데이터로 맞추기
@@ -142,7 +126,7 @@ export default function UiProvider({ children }: { children: ReactNode }) {
       layer,
       open,
       close,
-      gate,
+      nudgeLogin,
       skipGate,
       openReceipt,
       salesToday,
@@ -152,7 +136,7 @@ export default function UiProvider({ children }: { children: ReactNode }) {
       openAuth,
       signedIn,
     }),
-    [sel, ch, layer, open, close, gate, skipGate, openReceipt, salesToday, go, auth, setAuth, openAuth, signedIn],
+    [sel, ch, layer, open, close, nudgeLogin, skipGate, openReceipt, salesToday, go, auth, setAuth, openAuth, signedIn],
   )
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

@@ -133,37 +133,47 @@ export default function Ledger() {
         }
       />
       <div className="rd-stack">
-        <section className="rd-card" aria-label={`${m + 1}월 요약`}>
-          <div className="rd-sub">{isCur ? `${m + 1}월 1일 ~ 오늘 남은 돈` : `${m + 1}월 남은 돈`}</div>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <span className="rd-big num" style={{ fontSize: 30 }}>
-              {ms.profit >= 0 ? '+' : '−'}
-              {won(Math.abs(ms.profit))}
+        {all.length === 0 ? (
+          <section className="rd-card rd-blank row" aria-label={`${m + 1}월 요약`}>
+            <img src="/img/mascot.webp" width="72" height="90" alt="" />
+            <span>
+              <b>{m + 1}월 기록이 아직 없어요</b>
+              <p>아래 달력에서 날짜를 누르면 지난 판매도 넣을 수 있어요.</p>
             </span>
-            {ms.profit > 0 && (
-              <img src="/img/mascot-happy.webp" width="46" height="58" alt="" style={{ width: 46, height: 'auto' }} />
+          </section>
+        ) : (
+          <section className="rd-card" aria-label={`${m + 1}월 요약`}>
+            <div className="rd-sub">{isCur ? `${m + 1}월 1일 ~ 오늘 남은 돈` : `${m + 1}월 남은 돈`}</div>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <span className="rd-big num" style={{ fontSize: 30 }}>
+                {ms.profit >= 0 ? '+' : '−'}
+                {won(Math.abs(ms.profit))}
+              </span>
+              {ms.profit > 0 && (
+                <img src="/img/mascot-happy.webp" width="46" height="58" alt="" style={{ width: 46, height: 'auto' }} />
+              )}
+            </div>
+            <div className="rd-sum3">
+              <div className="pink">
+                <small>매출</small>
+                <b className="num">{won(ms.rev).replace('원', '')}</b>
+              </div>
+              <div>
+                <small>지출</small>
+                <b className="num">{won(ms.spend).replace('원', '')}</b>
+              </div>
+              <div>
+                <small>판매량</small>
+                <b className="num">{c.cnt.toLocaleString('ko-KR')}개</b>
+              </div>
+            </div>
+            {!isFuture && p.rev > 0 && (
+              <p className="rd-foot" style={{ marginTop: 10 }}>
+                지난달 같은 기간보다 매출 <RdDelta cur={c.rev} prev={p.rev} />
+              </p>
             )}
-          </div>
-          <div className="rd-sum3">
-            <div className="pink">
-              <small>매출</small>
-              <b className="num">{won(ms.rev).replace('원', '')}</b>
-            </div>
-            <div>
-              <small>지출</small>
-              <b className="num">{won(ms.spend).replace('원', '')}</b>
-            </div>
-            <div>
-              <small>판매량</small>
-              <b className="num">{c.cnt.toLocaleString('ko-KR')}개</b>
-            </div>
-          </div>
-          {!isFuture && p.rev > 0 && (
-            <p className="rd-foot" style={{ marginTop: 10 }}>
-              지난달 같은 기간보다 매출 <RdDelta cur={c.rev} prev={p.rev} />
-            </p>
-          )}
-        </section>
+          </section>
+        )}
 
         <section className="rd-card" style={{ padding: '16px 10px 12px' }} aria-labelledby="h-cal">
           <h2 className="sr" id="h-cal">
@@ -194,7 +204,7 @@ export default function Ledger() {
           </p>
         </section>
 
-        {!isFuture && (
+        {!isFuture && c.rev > 0 && (
           <section className="rd-card" aria-labelledby="h-proj">
             <div className="rd-ch">
               <h2 className="rd-h2" id="h-proj">
@@ -242,47 +252,46 @@ export default function Ledger() {
           </div>
         )}
 
-        <section className="rd-card" id="sec-mtx" style={{ padding: '6px 20px 14px' }} aria-labelledby="h-mtx">
-          <h2 className="sr" id="h-mtx">
-            {m + 1}월 거래 내역
-          </h2>
-          {groups.length ? (
-            <>
-              {groups.map((g) => {
-                const [, mm, dd] = g.date.split('-')
-                return (
-                  <div key={g.date}>
-                    <div className="rd-gh num">
-                      <span>
-                        {+mm}월 {+dd}일 ({WD[new Date(+g.date.slice(0, 4), +mm - 1, +dd).getDay()]})
-                      </span>
+        {groups.length > 0 && (
+          <section className="rd-card" id="sec-mtx" style={{ padding: '6px 20px 14px' }} aria-labelledby="h-mtx">
+            <h2 className="sr" id="h-mtx">
+              {m + 1}월 거래 내역
+            </h2>
+            {groups.map((g) => {
+              const [, mm, dd] = g.date.split('-')
+              return (
+                <div key={g.date}>
+                  <div className="rd-gh num">
+                    <span>
+                      {+mm}월 {+dd}일 ({WD[new Date(+g.date.slice(0, 4), +mm - 1, +dd).getDay()]})
+                    </span>
+                    {/* 한 건뿐이면 아래 줄과 같은 금액이라 합계를 안 보여줘요 */}
+                    {g.list.length > 1 && (
                       <span>
                         {g.net >= 0 ? '+' : '−'}
                         {won(Math.abs(g.net))}
                       </span>
-                    </div>
-                    <div className="rd-tx">
-                      {g.list.map((x) => (
-                        <RdTxRow key={x.kind + (x.id ?? x.date)} x={x} />
-                      ))}
-                    </div>
+                    )}
                   </div>
-                )
-              })}
-              {all.length > shown.length && (
-                <button
-                  className="rd-note"
-                  style={{ justifyContent: 'center', fontWeight: 700, marginTop: 8 }}
-                  onClick={() => open({ kind: 'txAll', y, m })}
-                >
-                  {m + 1}월 거래 {all.length}건 모두 보기
-                </button>
-              )}
-            </>
-          ) : (
-            <p className="rd-empty">이 달의 거래가 없어요.</p>
-          )}
-        </section>
+                  <div className="rd-tx">
+                    {g.list.map((x) => (
+                      <RdTxRow key={x.kind + (x.id ?? x.date)} x={x} />
+                    ))}
+                  </div>
+                </div>
+              )
+            })}
+            {all.length > shown.length && (
+              <button
+                className="rd-note"
+                style={{ justifyContent: 'center', fontWeight: 700, marginTop: 8 }}
+                onClick={() => open({ kind: 'txAll', y, m })}
+              >
+                {m + 1}월 거래 {all.length}건 모두 보기
+              </button>
+            )}
+          </section>
+        )}
       </div>
     </>
   )

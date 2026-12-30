@@ -75,6 +75,16 @@ export default function App() {
     lastPath = pathname
   }, [pathname])
 
+  // 홈은 머리가 대표 색이라 휴대폰 상태 표시줄도 같은 색으로
+  useEffect(() => {
+    const home = pathname === '/'
+    document.body.classList.toggle('on-home', home)
+    document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]').forEach((m) => {
+      const dark = m.media.includes('dark')
+      m.content = home ? (dark ? '#b8434a' : '#ec5a5f') : dark ? '#1a1817' : '#ffffff'
+    })
+  }, [pathname])
+
   // 주소 끝 #id 로 그 칸까지 내리기 (예: /metrics#mx-bep)
   useEffect(() => {
     if (!hash) return

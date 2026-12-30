@@ -1,7 +1,8 @@
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { track } from '@/shared/analytics'
 import { toast } from '@/shared/toast'
 import { ArmButton } from '../components/bits'
+import MoneyInput from '../components/MoneyInput'
 import Sheet from '../components/Sheet'
 import { FIX_NAMES } from '../data/templates'
 import { todayKey } from '../lib/date'
@@ -20,11 +21,12 @@ export default function FixedSheet({ id }: { id?: string }) {
     amount: f0 ? String(f0.amount) : '',
     date: f0?.date ?? todayKey(),
   }))
-  const amtRef = useRef<HTMLInputElement>(null)
+  const [first] = useState(() => JSON.stringify(d))
+  const [bad, setBad] = useState(false)
 
   const save = () => {
     const amt = +d.amount
-    if (!d.name.trim() || !(amt > 0) || !d.date) return toast('항목 이름, 금액, 날짜를 입력하세요.')
+    if (!d.name.trim() || !(amt > 0) || !d.date) return setBad(true)
     store.update((s) => {
       const x = { id: d.id, name: d.name.trim(), amount: amt, date: d.date }
       const i = s.fixed.findIndex((f) => f.id === d.id)
@@ -38,7 +40,8 @@ export default function FixedSheet({ id }: { id?: string }) {
 
   return (
     <Sheet
-      title={f0 ? '고정비 수정' : '고정비 입력'}
+      title={f0 ? '고정비 수정' : '고정비 추가'}
+      dirty={JSON.stringify(d) !== first}
       foot={
         <>
           {f0 && (
@@ -62,11 +65,8 @@ export default function FixedSheet({ id }: { id?: string }) {
         </>
       }
     >
-      <p className="hint" style={{ margin: '0 0 4px' }}>
-        월세·공과금처럼 매달 나가는 돈이에요. 이번 달 지출과 이익에 바로 반영돼요.
-      </p>
       <div className="field">
-        <span>자주 쓰는 항목</span>
+        <span>어떤 돈인가요?</span>
         <div className="row fx-chips">
           {FIX_NAMES.map((n) => (
             <button
@@ -75,7 +75,7 @@ export default function FixedSheet({ id }: { id?: string }) {
               aria-pressed={d.name === n}
               onClick={() => {
                 setD({ ...d, name: n })
-                amtRef.current?.focus()
+                document.querySelector<HTMLInputElement>('[name=fx-amt]')?.focus()
               }}
             >
               {n}
@@ -84,45 +84,41 @@ export default function FixedSheet({ id }: { id?: string }) {
         </div>
       </div>
       <label className="field">
-        <span>항목 이름</span>
+        <span className="sr">항목 이름</span>
         <input
           autoComplete="off"
           name="fx-name"
           className="inp"
           value={d.name}
-          placeholder="예: 월세…"
+          placeholder="목록에 없으면 직접 입력"
+          aria-invalid={bad && !d.name.trim()}
           onChange={(e) => setD({ ...d, name: e.target.value })}
         />
+        {bad && !d.name.trim() && <small className="ferr bad">항목을 고르거나 입력해 주세요.</small>}
       </label>
-      <div className="grid2">
-        <label className="field">
-          <span>금액 (원)</span>
-          <input
-            ref={amtRef}
-            autoComplete="off"
-            name="fx-amt"
-            className="inp num"
-            type="number"
-            min="0"
-            step="1000"
-            inputMode="numeric"
-            value={d.amount}
-            placeholder="예: 1500000…"
-            onChange={(e) => setD({ ...d, amount: e.target.value })}
-          />
-        </label>
-        <label className="field">
-          <span>낸 날짜</span>
-          <input
-            autoComplete="off"
-            name="fx-date"
-            className="inp num"
-            type="date"
-            value={d.date}
-            onChange={(e) => setD({ ...d, date: e.target.value })}
-          />
-        </label>
-      </div>
+      <label className="field">
+        <span>금액</span>
+        <MoneyInput
+          name="fx-amt"
+          value={d.amount}
+          placeholder="1,500,000"
+          aria-invalid={bad && !(+d.amount > 0)}
+          onChange={(amount) => setD({ ...d, amount })}
+        />
+        {bad && !(+d.amount > 0) && <small className="ferr bad">금액을 넣어 주세요.</small>}
+      </label>
+      <label className="field">
+        <span>낸 날짜</span>
+        <input
+          autoComplete="off"
+          name="fx-date"
+          className="inp num"
+          type="date"
+          value={d.date}
+          aria-invalid={bad && !d.date}
+          onChange={(e) => setD({ ...d, date: e.target.value })}
+        />
+      </label>
     </Sheet>
   )
 }

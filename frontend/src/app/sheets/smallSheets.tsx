@@ -1,7 +1,7 @@
 /** 작은 창들: 장부 날짜, 알림, 거래 전체, 매입 영수증, 로그인 유도, 약관 */
 import { toast } from '@/shared/toast'
 import { AUTH_MOCK, Auth, PROV } from '../auth/auth'
-import { TxRow } from '../components/bits'
+import { RdTxRow } from '../components/rd'
 import Icon from '../components/Icon'
 import Sheet from '../components/Sheet'
 import SocialButtons from '../components/SocialButtons'
@@ -16,7 +16,7 @@ import { useUi } from '../state/ui'
 /** 장부 날짜: 그날 판매 영수증 + 휴무 표시 */
 export function DaySheet({ date: k }: { date: string }) {
   const S = useStore()
-  const { gate, setSel } = useUi()
+  const { open, setSel } = useUi()
   const t = todayKey(),
     st = dayStats(S, k),
     has = st.cnt > 0,
@@ -25,7 +25,7 @@ export function DaySheet({ date: k }: { date: string }) {
     reg = regularOff(S, k)
   const sales = () => {
     setSel(k)
-    gate({ kind: 'sales' })
+    open({ kind: 'sales' })
   }
   return (
     <Sheet
@@ -85,7 +85,9 @@ export function DaySheet({ date: k }: { date: string }) {
               </div>
             ) : (
               <p className="hint" style={{ margin: '6px 0 0' }}>
-                {k === t ? '아직 입력한 판매가 없어요. 영업이 끝나면 1분 만에 입력하세요.' : '이날 입력한 판매가 없어요.'}
+                {k === t
+                  ? '아직 입력한 판매가 없어요. 영업이 끝나면 1분 만에 입력하세요.'
+                  : '이날 입력한 판매가 없어요.'}
               </p>
             )}
           </div>
@@ -159,9 +161,9 @@ export function TxAllSheet({ y, m }: { y: number; m: number }) {
   return (
     <Sheet title={`${m + 1}월 거래 내역`}>
       {all.length ? (
-        <div className="txs">
+        <div className="rd-tx rd-list">
           {all.map((x) => (
-            <TxRow key={x.kind + (x.id ?? x.date)} x={x} />
+            <RdTxRow key={x.kind + (x.id ?? x.date)} x={x} />
           ))}
         </div>
       ) : (
@@ -246,16 +248,16 @@ export function GateSheet() {
     }
   }
   return (
-    <Sheet title="기록을 저장하려면">
+    <Sheet title="오늘 기록, 안전하게 보관할까요?">
       <div style={{ textAlign: 'center', padding: '4px 0 8px' }}>
-        <img src="/img/logo.png" width="455" height="102" alt="domain" style={{ width: 150, height: 'auto', margin: '6px auto 14px' }} />
+        <img src="/img/mascot-happy.webp" width="84" height="107" alt="" style={{ margin: '0 auto 10px' }} />
         <p style={{ margin: '0 0 18px', color: 'var(--hwp-color-text-secondary)' }}>
-          가입하면 입력한 메뉴·판매 기록이 안전하게 저장돼요.
+          지금은 이 휴대폰에만 저장돼 있어요.
           <br />
-          3초면 끝나요.
+          로그인하면 휴대폰을 바꿔도 그대로 이어져요.
         </p>
         <SocialButtons onOauth={oauth} onEmail={() => openAuth({ mode: 'email', tab: 'signup' })} />
-        <button className="later" onClick={skipGate}>
+        <button className="rd-plain" onClick={skipGate}>
           나중에 할게요
         </button>
       </div>

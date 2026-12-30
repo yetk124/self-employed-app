@@ -248,7 +248,12 @@ export default function ReceiptSheet() {
     ) : undefined
 
   return (
-    <Sheet title={title} foot={foot} center bodyRef={body}>
+    <Sheet
+      title={title}
+      foot={foot}
+      bodyRef={body}
+      dirty={step === 'confirm' || step === 'review' || (step === 'text' && !!text.trim())}
+    >
       {step === 'pick' && (
         <PickStep
           err={err}
@@ -287,9 +292,7 @@ export default function ReceiptSheet() {
           </div>
         </>
       )}
-      {step === 'loading' && (
-        <RecognizingStep img={img} msg={msg} />
-      )}
+      {step === 'loading' && <RecognizingStep img={img} msg={msg} />}
       {step === 'confirm' && (
         <ConfirmStep
           img={img}
@@ -333,20 +336,36 @@ function PickStep({
   const { open } = useUi()
   return (
     <>
-      <label className="drop" htmlFor="rc-file">
-        <Icon name="cam" />
-        <span>영수증 사진 찍기 · 앨범에서 고르기</span>
-        <small>
-          {hasServer
-            ? '사진을 올리면 품목·양·금액을 자동으로 읽어요'
-            : '체험 모드예요 · 사진 인식은 서버 연결 후 열려요'}
-        </small>
-      </label>
+      {hasServer ? (
+        <div className="rc-pick">
+          <label htmlFor="rc-cam" className="main">
+            <Icon name="cam" />
+            <b>영수증 찍기</b>
+          </label>
+          <label htmlFor="rc-album">
+            <Icon name="photo" />
+            <b>앨범에서 고르기</b>
+          </label>
+        </div>
+      ) : (
+        <div className="rc-off">
+          <b>지금은 체험 모드예요</b>
+          <span>사진 인식은 서버가 연결되면 열려요. 예시 영수증으로 먼저 써 보세요.</span>
+        </div>
+      )}
+      {/* capture 가 있으면 휴대폰이 앨범을 안 보여줘서 입력을 둘로 나눠요 */}
       <input
         type="file"
-        id="rc-file"
+        id="rc-cam"
         accept="image/*"
         capture="environment"
+        hidden
+        onChange={(e) => e.target.files?.[0] && onFile(e.target.files[0])}
+      />
+      <input
+        type="file"
+        id="rc-album"
+        accept="image/*"
         hidden
         onChange={(e) => e.target.files?.[0] && onFile(e.target.files[0])}
       />
@@ -406,6 +425,15 @@ function ConfirmStep({
   add: () => void
 }) {
   const S = useStore()
+  const [openKeys, setOpenKeys] = useState<string[]>([])
+  const toggle = (key: string) =>
+    setOpenKeys((list) => (list.includes(key) ? list.filter((x) => x !== key) : [...list, key]))
+  const needsFix = (it: RcItem) => {
+    if (it.match === 'skip') return false
+    const g = it.match === 'new' ? undefined : findIng(S, it.match)
+    return !it.name || !(it.qty > 0) || !(it.amount > 0) || (!!g && g.unit !== it.unit)
+  }
+  const fixN = items.filter(needsFix).length
   const sum = items.reduce((a, i) => a + (i.match === 'skip' ? 0 : +i.amount || 0), 0),
     all = items.reduce((a, i) => a + (+i.amount || 0), 0)
   return (
@@ -434,7 +462,13 @@ function ConfirmStep({
           />
         </label>
       </div>
-      <p className="hint">읽어 온 내용을 확인하세요. 고친 칸은 회색으로 표시돼요.</p>
+      {items.length > 0 && (
+        <p className={'rc-lead' + (fixN ? ' warn' : '')}>
+          {fixN
+            ? `${items.length}개 중 ${fixN}개만 확인해 주세요.`
+            : `${items.length}개를 읽었어요. 틀린 것만 눌러서 고치세요.`}
+        </p>
+      )}
       {items.length ? (
         items.map((it, i) => {
           const g = it.match !== 'new' && it.match !== 'skip' ? findIng(S, it.match) : undefined,
@@ -462,8 +496,31 @@ function ConfirmStep({
               </>
             )
           } else info = `새 식자재로 추가 · 1${it.unit}당 ${fmtUnit(nu)}원`
+          const must = needsFix(it)
+          if (!must && !openKeys.includes(it.key))
+            return (
+              <button className="rc-row" key={it.key} onClick={() => toggle(it.key)}>
+                <span>
+                  <b>{it.name}</b>
+                  <small className="num">
+                    {(+it.qty).toLocaleString('ko-KR')}
+                    {it.unit} · {info}
+                  </small>
+                </span>
+                <b className="num">{won(it.amount)}</b>
+                <Icon name="down" />
+              </button>
+            )
           return (
-            <div className="ocr" key={it.key}>
+            <div className={'ocr' + (must ? ' must' : '')} key={it.key}>
+              <div className="ocr-h">
+                <b>{it.name || '새 품목'}</b>
+                {!must && (
+                  <button className="link" onClick={() => toggle(it.key)}>
+                    접기
+                  </button>
+                )}
+              </div>
               <div className="r1">
                 <input
                   autoComplete="off"
@@ -493,12 +550,18 @@ function ConfirmStep({
                   <Icon name="x" width={20} height={20} />
                 </button>
               </div>
+              <div className="r2 cap" aria-hidden="true">
+                <span>양</span>
+                <span>단위</span>
+                <span>금액 (원)</span>
+              </div>
               <div className="r2">
                 <input
                   autoComplete="off"
                   name={`rc-q-${i}`}
                   className={'inp num' + ed('qty')}
                   type="number"
+                  inputMode="decimal"
                   step="any"
                   min="0"
                   defaultValue={it.qty}
@@ -522,6 +585,7 @@ function ConfirmStep({
                   name={`rc-a-${i}`}
                   className={'inp num' + ed('amount')}
                   type="number"
+                  inputMode="numeric"
                   step="10"
                   min="0"
                   defaultValue={it.amount}
@@ -538,8 +602,9 @@ function ConfirmStep({
       ) : (
         <div className="empty">읽어 온 품목이 없어요. 다시 찍거나 글자로 붙여넣어 보세요.</div>
       )}
-      <button className="link" style={{ marginTop: 12 }} onClick={add}>
-        품목 추가
+      <button className="add-line" onClick={add}>
+        <Icon name="plus" />
+        빠진 품목 추가
       </button>
       <div className="summary num">
         <div className="line">

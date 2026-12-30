@@ -2,11 +2,13 @@ import { useState } from 'react'
 import { toast } from '@/shared/toast'
 import { ArmButton } from '../components/bits'
 import Icon from '../components/Icon'
+import MoneyInput from '../components/MoneyInput'
 import PhotoField from '../components/PhotoField'
 import Sheet from '../components/Sheet'
 import { D0, chMargin, findIng, menuCost, menuHist, pushHist } from '../lib/calc'
 import { todayKey } from '../lib/date'
 import { uid, won } from '../lib/format'
+import { markMenuChecked } from '../lib/starter'
 import { store, useStore } from '../state/store'
 import { useUi } from '../state/ui'
 import type { Menu } from '../types'
@@ -23,8 +25,12 @@ export default function MenuSheet({ id }: { id?: string }) {
   const { close } = useUi()
   const m0 = S.menus.find((x) => x.id === id)
   const [d, setD] = useState<Draft>(() =>
-    m0 ? structuredClone(m0) : { id: uid(), name: '', price: '', items: [{ ing: S.ings[0]?.id || '', qty: '' }] },
+    m0
+      ? structuredClone(m0)
+      : { id: uid(), name: '', price: '', items: S.ings.length ? [{ ing: S.ings[0].id, qty: '' }] : [] },
   )
+  const [first] = useState(() => JSON.stringify(d))
+  const [bad, setBad] = useState(false)
   const p = +d.price || 0
   const items = d.items.map((i) => ({ ing: i.ing, qty: +i.qty || 0 }))
   const c = menuCost(S, { items }),
@@ -33,7 +39,7 @@ export default function MenuSheet({ id }: { id?: string }) {
     setD({ ...d, items: d.items.map((x, j) => (j === i ? { ...x, [k]: v } : x)) })
 
   const save = () => {
-    if (!d.name.trim() || !(p > 0)) return toast('메뉴 이름과 판매가를 입력하세요.')
+    if (!d.name.trim() || !(p > 0)) return setBad(true)
     const its = d.items.filter((i) => i.ing && +i.qty > 0).map((i) => ({ ing: i.ing, qty: +i.qty }))
     const m: Menu = { id: d.id, name: d.name.trim(), price: p, items: its, img: d.img }
     const e = { price: p, items: its.map((x) => ({ ...x })) }
@@ -48,6 +54,7 @@ export default function MenuSheet({ id }: { id?: string }) {
       if (i >= 0) s.menus[i] = m
       else s.menus.push(m)
     })
+    markMenuChecked()
     close()
     const r = menuCost(store.get(), m) / p
     toast(r >= 0.4 ? `저장했어요. 원가율 ${Math.round(r * 100)}%로 높아요.` : '저장했어요.')
@@ -56,8 +63,19 @@ export default function MenuSheet({ id }: { id?: string }) {
   return (
     <Sheet
       title={m0 ? '메뉴 수정' : '메뉴 추가'}
+      dirty={JSON.stringify(d) !== first}
       foot={
         <>
+          {p > 0 && (
+            <div className="foot-sum num">
+              <span>
+                원가 {won(c)} · <b className={rate >= 40 ? 'hot' : ''}>{rate.toFixed(1)}%</b>
+              </span>
+              <span>
+                {S.channels[0].name} 1개 팔면 <b>{won(chMargin(S, { price: p, items }, S.channels[0]))}</b>
+              </span>
+            </div>
+          )}
           {m0 && (
             <ArmButton
               className="btn danger"
@@ -79,7 +97,6 @@ export default function MenuSheet({ id }: { id?: string }) {
         </>
       }
     >
-      <PhotoField kind="menu" id={d.id} img={d.img} onChange={(img) => setD({ ...d, img })} />
       <label className="field">
         <span>메뉴 이름</span>
         <input
@@ -87,26 +104,25 @@ export default function MenuSheet({ id }: { id?: string }) {
           name="m-name"
           className="inp"
           value={d.name}
-          placeholder="예: 김치찌개…"
+          placeholder="예: 김치찌개"
+          aria-invalid={bad && !d.name.trim()}
           onChange={(e) => setD({ ...d, name: e.target.value })}
         />
+        {bad && !d.name.trim() && <small className="ferr bad">메뉴 이름을 넣어 주세요.</small>}
       </label>
       <label className="field">
-        <span>판매가 (원)</span>
-        <input
-          autoComplete="off"
+        <span>판매가</span>
+        <MoneyInput
           name="m-price"
-          className="inp num"
-          type="number"
-          min="0"
-          step="100"
-          value={d.price || ''}
-          placeholder="예: 9000…"
-          onChange={(e) => setD({ ...d, price: e.target.value })}
+          value={d.price}
+          placeholder="9,000"
+          aria-invalid={bad && !p}
+          onChange={(price) => setD({ ...d, price })}
         />
+        {bad && !p && <small className="ferr bad">판매가를 넣어 주세요.</small>}
       </label>
       <div className="field">
-        <span>레시피 · 1인분에 들어가는 양</span>
+        <span>1인분에 들어가는 재료 (나중에 넣어도 돼요)</span>
         {d.items.map((it, i) => (
           <div className="recipe" key={i}>
             <select
@@ -128,10 +144,11 @@ export default function MenuSheet({ id }: { id?: string }) {
               name={`r-qty-${i}`}
               className="inp num"
               type="number"
+              inputMode="decimal"
               min="0"
               step="any"
               value={it.qty || ''}
-              placeholder="양…"
+              placeholder="양"
               onChange={(e) => setItem(i, 'qty', e.target.value)}
               aria-label="양"
             />
@@ -147,32 +164,19 @@ export default function MenuSheet({ id }: { id?: string }) {
             </div>
           </div>
         ))}
-        <button
-          className="link"
-          style={{ alignSelf: 'flex-start', marginTop: 8 }}
-          onClick={() => setD({ ...d, items: [...d.items, { ing: S.ings[0].id, qty: '' }] })}
-        >
-          재료 추가
-        </button>
+        {S.ings.length ? (
+          <button
+            className="add-line"
+            onClick={() => setD({ ...d, items: [...d.items, { ing: S.ings[0].id, qty: '' }] })}
+          >
+            <Icon name="plus" />
+            재료 추가
+          </button>
+        ) : (
+          <small className="hint">관리 → 식자재에서 재료를 넣으면 여기서 고를 수 있어요.</small>
+        )}
       </div>
-      <div className="summary num">
-        <div className="line">
-          <span>원가</span>
-          <b>{won(c)}</b>
-        </div>
-        <div className="line">
-          <span>원가율</span>
-          <b style={rate >= 40 ? { color: 'var(--hwp-color-brand-text)' } : undefined}>
-            {rate.toFixed(1)}%{rate >= 40 ? ' · 높음' : ''}
-          </b>
-        </div>
-        {S.channels.map((ch) => (
-          <div className="line" key={ch.id}>
-            <span>{ch.name} 1개 팔면</span>
-            <b>{won(chMargin(S, { price: p, items }, ch))}</b>
-          </div>
-        ))}
-      </div>
+      <PhotoField kind="menu" id={d.id} img={d.img} onChange={(img) => setD({ ...d, img })} />
     </Sheet>
   )
 }

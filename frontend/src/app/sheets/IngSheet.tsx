@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { toast } from '@/shared/toast'
 import { ArmButton } from '../components/bits'
+import MoneyInput from '../components/MoneyInput'
 import PhotoField from '../components/PhotoField'
 import Sheet from '../components/Sheet'
 import { UNITS } from '../data/templates'
@@ -28,13 +29,15 @@ export default function IngSheet({ id }: { id?: string }) {
     buyQty: g0 ? String(g0.buyQty) : '',
     img: g0?.img,
   }))
+  const [first] = useState(() => JSON.stringify(d))
+  const [bad, setBad] = useState(false)
   const used = S.menus.filter((m) => m.items.some((i) => i.ing === d.id))
   const up = unitPrice({ buyPrice: +d.buyPrice || 0, buyQty: +d.buyQty || 0 })
 
   const save = () => {
     const bp = +d.buyPrice,
       bq = +d.buyQty
-    if (!d.name.trim() || !(bp > 0) || !(bq > 0)) return toast('이름, 산 가격, 산 양을 입력하세요.')
+    if (!d.name.trim() || !(bp > 0) || !(bq > 0)) return setBad(true)
     const g: Ingredient = { id: d.id, name: d.name.trim(), unit: d.unit, buyPrice: bp, buyQty: bq, img: d.img }
     if (!g0) g.hist = [{ from: D0, buyPrice: bp, buyQty: bq }]
     else {
@@ -67,6 +70,7 @@ export default function IngSheet({ id }: { id?: string }) {
   return (
     <Sheet
       title={g0 ? '식자재 수정' : '식자재 추가'}
+      dirty={JSON.stringify(d) !== first}
       foot={
         <>
           {g0 && (
@@ -92,7 +96,6 @@ export default function IngSheet({ id }: { id?: string }) {
         </>
       }
     >
-      <PhotoField kind="ing" id={d.id} img={d.img} onChange={(img) => setD({ ...d, img })} />
       <label className="field">
         <span>이름</span>
         <input
@@ -100,60 +103,68 @@ export default function IngSheet({ id }: { id?: string }) {
           name="g-name"
           className="inp"
           value={d.name}
-          placeholder="예: 돼지고기 앞다리…"
+          placeholder="예: 돼지고기 앞다리"
+          aria-invalid={bad && !d.name.trim()}
           onChange={(e) => setD({ ...d, name: e.target.value })}
         />
+        {bad && !d.name.trim() && <small className="ferr bad">식자재 이름을 넣어 주세요.</small>}
       </label>
-      <div className="grid2">
-        <label className="field">
-          <span>산 가격 (원)</span>
-          <input
-            autoComplete="off"
-            name="g-price"
-            className="inp num"
-            type="number"
-            min="0"
-            step="100"
-            value={d.buyPrice}
-            placeholder="예: 13000…"
-            onChange={(e) => setD({ ...d, buyPrice: e.target.value })}
-          />
-        </label>
-        <label className="field">
-          <span>산 양</span>
+      <label className="field">
+        <span>한 번 살 때 낸 돈</span>
+        <MoneyInput
+          name="g-price"
+          value={d.buyPrice}
+          placeholder="13,000"
+          aria-invalid={bad && !(+d.buyPrice > 0)}
+          onChange={(buyPrice) => setD({ ...d, buyPrice })}
+        />
+        {bad && !(+d.buyPrice > 0) && <small className="ferr bad">낸 돈을 넣어 주세요.</small>}
+      </label>
+      <div className="field">
+        <span>그때 산 양</span>
+        <div className="qty-unit">
           <input
             autoComplete="off"
             name="g-qty"
             className="inp num"
             type="number"
+            inputMode="decimal"
             min="0"
             step="any"
             value={d.buyQty}
-            placeholder="예: 1000…"
+            placeholder="1000"
+            aria-label="산 양"
+            aria-invalid={bad && !(+d.buyQty > 0)}
             onChange={(e) => setD({ ...d, buyQty: e.target.value })}
           />
-        </label>
-      </div>
-      <label className="field">
-        <span>단위</span>
-        <select
-          autoComplete="off"
-          name="g-unit"
-          className="inp"
-          value={d.unit}
-          onChange={(e) => setD({ ...d, unit: e.target.value as Unit })}
-        >
-          {UNITS.map((u) => (
-            <option key={u}>{u}</option>
-          ))}
-        </select>
-      </label>
-      <div className="summary num">
-        <div className="line">
-          <span>1{d.unit}당 가격</span>
-          <b>{fmtUnit(up)}원</b>
+          <select
+            autoComplete="off"
+            name="g-unit"
+            className="inp"
+            value={d.unit}
+            aria-label="단위"
+            onChange={(e) => setD({ ...d, unit: e.target.value as Unit })}
+          >
+            {UNITS.map((u) => (
+              <option key={u}>{u}</option>
+            ))}
+          </select>
         </div>
+        {bad && !(+d.buyQty > 0) ? (
+          <small className="ferr bad">산 양을 넣어 주세요.</small>
+        ) : (
+          (d.unit === 'g' || d.unit === 'ml') && (
+            <small className="hint">
+              {d.unit === 'g' ? '1kg은 1000g으로 넣어 주세요.' : '1L는 1000ml로 넣어 주세요.'}
+            </small>
+          )
+        )}
       </div>
+      {up > 0 && (
+        <p className="calc-line num">
+          1{d.unit}에 <b>{fmtUnit(up)}원</b>이에요
+        </p>
+      )}
       {used.length > 0 && (
         <div className="field">
           <span>이 재료를 쓰는 메뉴</span>
@@ -166,6 +177,7 @@ export default function IngSheet({ id }: { id?: string }) {
           </div>
         </div>
       )}
+      <PhotoField kind="ing" id={d.id} img={d.img} onChange={(img) => setD({ ...d, img })} />
     </Sheet>
   )
 }

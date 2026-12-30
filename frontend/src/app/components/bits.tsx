@@ -99,11 +99,11 @@ const TX: Record<Tx['kind'], [string, string, IconName]> = {
 
 /** 거래 내역 한 줄. 누르면 매출 → 장부 날짜, 매입 → 영수증, 고정비 → 수정 */
 export function TxRow({ x }: { x: Tx }) {
-  const { gate, open, go, setSel } = useUi()
+  const { open, go, setSel } = useUi()
   const [lab, cls, ic] = TX[x.kind]
   const [, mm, dd] = x.date.split('-')
   const onClick = () => {
-    if (x.kind === 'fix') gate({ kind: 'fixed', id: x.id })
+    if (x.kind === 'fix') open({ kind: 'fixed', id: x.id })
     else if (x.kind === 'sale') {
       setSel(x.date)
       go(`/ledger?d=${x.date}`)

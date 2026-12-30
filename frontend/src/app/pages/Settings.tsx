@@ -6,6 +6,7 @@ import { disconnect, syncOn } from '../api/sync'
 import { Auth, PROV } from '../auth/auth'
 import { ArmButton, BizGrid, Toggle } from '../components/bits'
 import Icon from '../components/Icon'
+import MoneyInput from '../components/MoneyInput'
 import { RdSheet } from '../components/rd'
 import { TPL } from '../data/templates'
 import { autoGoal } from '../lib/calc'
@@ -192,7 +193,7 @@ export default function Settings() {
               <div className="nm">로그인하고 기록 저장하기</div>
               <div className="em">카카오 · 구글 · 이메일</div>
             </div>
-            <Icon name="r" width={20} height={20} style={{ color: '#cdbfb7' }} />
+            <Icon name="r" width={20} height={20} style={{ color: 'var(--rd-faint)' }} />
           </button>
         )}
         <div className="rd-store">
@@ -235,7 +236,7 @@ export default function Settings() {
         </div>
       </section>
 
-      <div className="rd-stack" style={{ marginTop: 16 }}>
+      <div className="rd-stack" style={{ marginTop: 8 }}>
         <section className="rd-grp">
           <h2>영업</h2>
           <Row label="영업 시간" value={`${s.open || '11:00'} – ${s.close}`} onClick={() => setSheet('hours')} />
@@ -429,20 +430,15 @@ export default function Settings() {
           }
         >
           <div className="rd-bigin">
-            <input
-              className="num"
-              type="number"
-              inputMode="numeric"
-              min="0"
-              step={sheet === 'goal' ? 10000 : 1}
+            <MoneyInput
               name="set-num"
-              autoComplete="off"
+              className=""
               value={draft}
-              placeholder={sheet === 'goal' ? String(autoGoal(S)) : sheet === 'warn' ? '40' : '0'}
-              onChange={(e) => setDraft(e.target.value)}
+              unit={sheet === 'goal' ? '원' : sheet === 'warn' ? '%' : '개'}
+              placeholder={sheet === 'goal' ? autoGoal(S).toLocaleString('ko-KR') : sheet === 'warn' ? '40' : '0'}
+              onChange={setDraft}
               aria-label="값"
             />
-            <span>{sheet === 'goal' ? '원' : sheet === 'warn' ? '%' : '개'}</span>
           </div>
           <p className="rd-foot">
             {sheet === 'goal'
@@ -540,15 +536,26 @@ export default function Settings() {
             close()
           }}
           foot={
-            <button className="rd-cta" disabled={!tplPick} onClick={() => tplPick && applyTpl(tplPick)}>
-              {tplPick ? `${TPL[tplPick].label} 템플릿으로 바꾸기` : '업종을 골라 주세요'}
-            </button>
+            tplPick ? (
+              <ArmButton
+                key={tplPick}
+                className="rd-cta"
+                armed="한 번 더 누르면 지금 기록이 지워져요"
+                onConfirm={() => applyTpl(tplPick)}
+              >
+                {TPL[tplPick].label} 템플릿으로 바꾸기
+              </ArmButton>
+            ) : (
+              <button className="rd-cta" disabled>
+                업종을 골라 주세요
+              </button>
+            )
           }
         >
           <p className="rd-foot" style={{ margin: '0 0 14px', color: 'var(--rd-coral-t)' }}>
             지금 메뉴·식자재·판매 기록이 모두 사라지고 샘플로 바뀌어요.
           </p>
-          <BizGrid cur={tplPick || S.tpl} onPick={setTplPick} compact />
+          <BizGrid cur={tplPick || ''} onPick={setTplPick} compact />
         </RdSheet>
       )}
 
@@ -583,7 +590,7 @@ export default function Settings() {
           onClose={close}
           foot={
             <button className="rd-cta" disabled={busy || !newName.trim()} onClick={() => void doAdd()}>
-              {busy ? '만드는 중…' : '가게 만들기'}
+              {busy ? '만드는 중…' : newName.trim() ? '가게 만들기' : '가게 이름을 넣어 주세요'}
             </button>
           }
         >

@@ -1,24 +1,44 @@
 import { useState } from 'react'
-import Icon from '../../components/Icon'
+import { toast } from '@/shared/toast'
+import Icon, { type IconName } from '../../components/Icon'
 import { bepInfo, isOpenDay, isOffDay } from '../../lib/calc'
 import { dimOf, ds, now } from '../../lib/date'
-import { manN, won } from '../../lib/format'
-import { useStore } from '../../state/store'
+import { manN, uid, won } from '../../lib/format'
+import { store, useStore } from '../../state/store'
 import { useUi } from '../../state/ui'
 
 /** 금액 순서대로: 가장 큰 항목만 진한 코랄, 나머지는 옅게 */
 const SHADE = ['#ec5a5f', '#f6b8b5', '#fbdad8', '#fde9e7', '#fef3f2']
 
+/** 이름을 보고 아이콘 고르기 */
+const iconOf = (name: string): IconName =>
+  /월세|임대|관리비/.test(name)
+    ? 'home'
+    : /전기|가스|수도/.test(name)
+      ? 'bolt'
+      : /알바|인건|급여|직원/.test(name)
+        ? 'person'
+        : 'bill'
+
 /** 고정비 (시안 고정비 D): 이번 달 합계·하루 환산 → 항목 비율 → 목록 → 손익분기점 → 지난 달 */
 export default function FixedTab() {
   const S = useStore()
-  const { gate, go } = useUi()
+  const { open, go } = useUi()
   const t = now()
   const [ym, setYm] = useState({ y: t.getFullYear(), m: t.getMonth() })
   const { y, m } = ym,
     isCur = y === t.getFullYear() && m === t.getMonth()
   const pre = ds(y, m, 1).slice(0, 7)
   const list = S.fixed.filter((f) => f.date.startsWith(pre)).sort((a, b) => (+b.amount || 0) - (+a.amount || 0))
+  // 이번 달이 비어 있으면 지난달 항목을 그대로 가져올 수 있게
+  const lastPre = ds(new Date(y, m - 1, 1).getFullYear(), new Date(y, m - 1, 1).getMonth(), 1).slice(0, 7)
+  const last = S.fixed.filter((f) => f.date.startsWith(lastPre))
+  const copyLast = () => {
+    store.update((s) => {
+      last.forEach((f) => s.fixed.push({ ...f, id: uid(), date: ds(y, m, Math.min(+f.date.slice(8), dimOf(y, m))) }))
+    })
+    toast(`지난달 고정비 ${last.length}개를 가져왔어요. 금액이 다르면 눌러서 고쳐 주세요.`)
+  }
   const tot = list.reduce((a, f) => a + (+f.amount || 0), 0)
   // 이번 달 영업일 (휴무일 빼고)
   let openDays = 0
@@ -100,9 +120,9 @@ export default function FixedTab() {
         <section className="rd-card tight">
           <div className="rd-list">
             {list.map((f) => (
-              <button key={f.id} className="rd-row" onClick={() => gate({ kind: 'fixed', id: f.id })}>
+              <button key={f.id} className="rd-row" onClick={() => open({ kind: 'fixed', id: f.id })}>
                 <span className="rd-ico coral">
-                  <Icon name="bill" />
+                  <Icon name={iconOf(f.name)} />
                 </span>
                 <span className="grow">
                   <span className="t" style={{ fontFamily: 'var(--display)', fontWeight: 700, fontSize: 16 }}>
@@ -138,10 +158,21 @@ export default function FixedTab() {
             <br />
             월세, 관리비, 전기세처럼 매달 나가는 돈을 넣어 보세요.
           </p>
-          <button className="rd-cta" style={{ height: 50, fontSize: 17 }} onClick={() => gate({ kind: 'fixed' })}>
-            <Icon name="plus" />
-            고정비 추가
-          </button>
+          {last.length > 0 ? (
+            <>
+              <button className="rd-cta" onClick={copyLast}>
+                지난달 {last.length}개 그대로 가져오기
+              </button>
+              <button className="rd-plain" onClick={() => open({ kind: 'fixed' })}>
+                직접 추가할게요
+              </button>
+            </>
+          ) : (
+            <button className="rd-cta" onClick={() => open({ kind: 'fixed' })}>
+              <Icon name="plus" />
+              고정비 추가
+            </button>
+          )}
         </div>
       )}
 

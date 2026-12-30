@@ -2,11 +2,9 @@
 export default function SocialButtons({
   onOauth,
   onEmail,
-  divider,
 }: {
   onOauth: (p: 'kakao' | 'google') => void
   onEmail: () => void
-  divider?: boolean
 }) {
   return (
     <div className="sbtns">
@@ -18,7 +16,6 @@ export default function SocialButtons({
         <img className="mk" src="/img/google.png" width="22" height="22" alt="" />
         구글로 시작하기
       </button>
-      {divider && <div className="or">또는</div>}
       <button className="sbtn email" onClick={onEmail}>
         이메일로 가입하기
       </button>

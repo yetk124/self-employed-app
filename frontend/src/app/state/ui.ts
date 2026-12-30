@@ -34,8 +34,8 @@ export interface UiCtx {
   layer: Layer | null
   open: (l: Layer) => void
   close: () => void
-  /** 비회원이면 로그인 유도 창을 먼저 띄우고, 로그인·"나중에" 뒤에 l 을 연다 */
-  gate: (l: Layer) => void
+  /** 첫 기록을 저장한 비회원에게 로그인을 권해요. 입력 전에는 막지 않고, 한 번 미루면 다시 띄우지 않아요 */
+  nudgeLogin: () => void
   skipGate: () => void
   /** 영수증: 처음이면 사용법 가이드부터 */
   openReceipt: () => void

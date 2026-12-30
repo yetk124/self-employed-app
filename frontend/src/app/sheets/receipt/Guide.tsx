@@ -4,9 +4,21 @@ import { store } from '../../state/store'
 import { useUi } from '../../state/ui'
 
 const GUIDE = [
-  { img: '/img/guide1.webp', t: '영수증을 네모 안에 맞춰 찍어요', d: '마트·시장 영수증 그대로 괜찮아요. 구겨졌으면 살짝 펴 주세요.' },
-  { img: '/img/guide2.webp', t: '읽어 온 품목을 확인해요', d: '품목·양·금액이 자동으로 채워져요. 틀린 칸만 눌러서 고치면 돼요.' },
-  { img: '/img/guide3.webp', t: '저장하면 단가가 바로 바뀌어요', d: '1g당 가격이 갱신되고, 원가가 바뀐 메뉴까지 한 번에 알려 드려요.' },
+  {
+    img: '/img/guide1.webp',
+    t: '영수증을 네모 안에 맞춰 찍어요',
+    d: '마트·시장 영수증 그대로 괜찮아요. 구겨졌으면 살짝 펴 주세요.',
+  },
+  {
+    img: '/img/guide2.webp',
+    t: '읽어 온 품목을 확인해요',
+    d: '품목·양·금액이 자동으로 채워져요. 틀린 칸만 눌러서 고치면 돼요.',
+  },
+  {
+    img: '/img/guide3.webp',
+    t: '저장하면 단가가 바로 바뀌어요',
+    d: '1g당 가격이 갱신되고, 원가가 바뀐 메뉴까지 한 번에 알려 드려요.',
+  },
 ]
 
 /** 영수증 처음 쓸 때 3장 사용법 */
@@ -48,10 +60,20 @@ export default function Guide({ thenReceipt }: { thenReceipt: boolean }) {
               이전
             </button>
           )}
-          <button className="btn primary" style={{ flex: 1 }} autoFocus onClick={() => (last ? done(true) : setI(i + 1))}>
+          <button
+            className="btn primary"
+            style={{ flex: 1 }}
+            autoFocus
+            onClick={() => (last ? done(true) : setI(i + 1))}
+          >
             {last ? '영수증 찍으러 가기' : '다음'}
           </button>
         </div>
+        {!last && thenReceipt && (
+          <button className="rd-plain" onClick={() => done(true)}>
+            건너뛰고 바로 찍기
+          </button>
+        )}
       </div>
     </div>
   )

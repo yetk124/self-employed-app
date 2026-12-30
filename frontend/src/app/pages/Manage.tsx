@@ -1,8 +1,6 @@
 import { useSearchParams } from 'react-router'
 import { track } from '@/shared/analytics'
-import { toast } from '@/shared/toast'
 import { RdAddBtn, RdTop } from '../components/rd'
-import { useStore } from '../state/store'
 import { useUi } from '../state/ui'
 import FixedTab from './manage/FixedTab'
 import IngTab from './manage/IngTab'
@@ -18,17 +16,14 @@ const ADD: Record<Tab, string> = { menu: '메뉴 추가', ing: '식자재 추가
 
 /** 관리 (시안 관리 E · 식자재 D · 고정비 D): 밑줄 탭 + 탭별 화면 */
 export default function Manage() {
-  const S = useStore()
-  const { gate } = useUi()
+  const { open } = useUi()
   const [params, setParams] = useSearchParams()
   const q = params.get('tab') as Tab | null
   const tab: Tab = q && ['menu', 'ing', 'fix'].includes(q) ? q : 'menu'
   const add = () => {
-    if (tab === 'menu') {
-      if (!S.ings.length) return toast('식자재를 먼저 등록하세요.')
-      gate({ kind: 'menu' })
-    } else if (tab === 'ing') gate({ kind: 'ing' })
-    else gate({ kind: 'fixed' })
+    if (tab === 'menu') open({ kind: 'menu' })
+    else if (tab === 'ing') open({ kind: 'ing' })
+    else open({ kind: 'fixed' })
   }
   return (
     <>
@@ -48,7 +43,7 @@ export default function Manage() {
           </button>
         ))}
       </div>
-      <div className="rd-stack" style={{ marginTop: 16 }}>
+      <div className="rd-stack" style={{ marginTop: 0 }}>
         {tab === 'ing' ? <IngTab /> : tab === 'fix' ? <FixedTab /> : <MenuTab />}
       </div>
     </>

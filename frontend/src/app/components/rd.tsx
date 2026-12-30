@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import type { Tx } from '../lib/insights'
 import { won } from '../lib/format'
 import { useUi } from '../state/ui'
+import Duo from './Duo'
 import Icon, { type IconName } from './Icon'
 
 /** 페이지 제목 줄 */
@@ -48,11 +49,11 @@ const TX: Record<Tx['kind'], [string, IconName, boolean]> = {
 
 /** 거래 한 줄. 매출 → 장부 날짜, 매입 → 영수증, 고정비 → 수정 */
 export function RdTxRow({ x }: { x: Tx }) {
-  const { gate, open, go, setSel } = useUi()
+  const { open, go, setSel } = useUi()
   const [lab, ic, coral] = TX[x.kind]
   const [, mm, dd] = x.date.split('-')
   const onClick = () => {
-    if (x.kind === 'fix') gate({ kind: 'fixed', id: x.id })
+    if (x.kind === 'fix') open({ kind: 'fixed', id: x.id })
     else if (x.kind === 'sale') {
       setSel(x.date)
       go(`/ledger?d=${x.date}`)
@@ -85,10 +86,16 @@ export function RdTxRow({ x }: { x: Tx }) {
 }
 
 /** 메뉴·식자재 썸네일 */
-export function RdThumb({ src }: { src?: string }) {
+export function RdThumb({ src, menu }: { src?: string; menu?: boolean }) {
   return (
     <span className="rd-thumb" aria-hidden="true">
-      {src ? <img src={src} alt="" width="52" height="52" /> : <Icon name="cam" width={20} height={20} />}
+      {src ? (
+        <img src={src} alt="" width="52" height="52" />
+      ) : menu ? (
+        <Duo name="bowl" />
+      ) : (
+        <Icon name="cam" width={20} height={20} />
+      )}
     </span>
   )
 }

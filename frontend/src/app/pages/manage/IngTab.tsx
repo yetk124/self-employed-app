@@ -11,7 +11,7 @@ const SRC = { server: '서버 인식', device: '기기 인식', text: '글자 �
 /** 식자재 (시안 식자재 D): 영수증 카드 → 검색 → 단가 목록 → 최근 영수증 */
 export default function IngTab() {
   const S = useStore()
-  const { gate, openReceipt } = useUi()
+  const { open, openReceipt } = useUi()
   const [q, setQ] = useState('')
   const since = dk(addD(now(), -14))
   const list = S.ings.filter((g) => !q.trim() || g.name.includes(q.trim()))
@@ -46,19 +46,18 @@ export default function IngTab() {
         <Icon name="chev" width={20} height={20} style={{ color: 'var(--rd-faint)', flex: 'none' }} />
       </button>
 
-      <label className="rd-search">
-        <Icon name="search" width={20} height={20} />
-        <input
-          aria-label="식자재 검색"
-          placeholder="식자재 검색"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          name="ing-q"
-          autoComplete="off"
-        />
-      </label>
-
-      <section className="rd-card tight" aria-label="식자재 목록">
+      <section className="rd-card tight" style={{ paddingTop: 20 }} aria-label="식자재 목록">
+        <label className="rd-search">
+          <Icon name="search" width={20} height={20} />
+          <input
+            aria-label="식자재 검색"
+            placeholder="식자재 검색"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            name="ing-q"
+            autoComplete="off"
+          />
+        </label>
         <div className="rd-ch" style={{ padding: '14px 0 4px', fontSize: 13, color: 'var(--rd-mut)' }}>
           <span>식자재 {list.length}개</span>
           <span>단위당 가격</span>
@@ -71,7 +70,7 @@ export default function IngTab() {
                 last = h[h.length - 1],
                 fresh = h.length > 1 && last.from >= since
               return (
-                <button key={g.id} className="rd-row" onClick={() => gate({ kind: 'ing', id: g.id })}>
+                <button key={g.id} className="rd-row" onClick={() => open({ kind: 'ing', id: g.id })}>
                   <span className="grow">
                     <span className="t" style={{ fontFamily: 'var(--display)', fontWeight: 700, fontSize: 16 }}>
                       {g.name}
@@ -106,9 +105,13 @@ export default function IngTab() {
             })}
           </div>
         ) : (
-          <p className="rd-empty">
-            {q ? '찾는 식자재가 없어요.' : '식자재가 없어요. 오른쪽 위 ‘식자재 추가’나 영수증으로 등록하세요.'}
-          </p>
+          <div className="rd-blank">
+            <b>{q ? '찾는 식자재가 없어요' : '아직 식자재가 없어요'}</b>
+            <p>{q ? '이름을 확인하거나 새로 추가해 주세요.' : '영수증을 찍으면 한 번에 여러 개를 넣을 수 있어요.'}</p>
+            <button className="rd-darkbtn" onClick={() => open({ kind: 'ing' })}>
+              직접 추가하기
+            </button>
+          </div>
         )}
       </section>
 
