@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { track } from '@/shared/analytics'
 import { toast } from '@/shared/toast'
 import { hasServer } from '../../api/client'
@@ -25,6 +25,7 @@ import { store, useStore } from '../../state/store'
 import { useUi } from '../../state/ui'
 import type { ReceiptParseRes } from '../../types/api'
 import type { ReceiptSource } from '../../types'
+import './recognizing.css'
 
 type Step = 'pick' | 'text' | 'loading' | 'confirm' | 'review'
 
@@ -287,13 +288,7 @@ export default function ReceiptSheet() {
         </>
       )}
       {step === 'loading' && (
-        <>
-          {img && <img className="prev" src={img} alt="영수증 미리보기" />}
-          <div style={{ padding: '28px 0', textAlign: 'center' }}>
-            <div className="spin" />
-            <p className="label">{msg || '영수증을 읽는 중이에요'}</p>
-          </div>
-        </>
+        <RecognizingStep img={img} msg={msg} />
       )}
       {step === 'confirm' && (
         <ConfirmStep
@@ -710,5 +705,41 @@ function ReviewStep({ plan: P, meta }: { plan: Plan; meta: { date: string; store
         틀린 곳이 있으면 ‘수정하기’를 눌러 고친 뒤 다시 확인하세요.
       </p>
     </>
+  )
+}
+
+const RCG_STEPS = ['사진 준비', '글자 읽기', '품목 정리', '식자재 찾기']
+
+/** 인식 중 화면: 사진 위 스캔 줄 + 단계 점 4개 (서버 응답 전까지 단계가 천천히 넘어감) */
+function RecognizingStep({ img, msg }: { img: string; msg: string }) {
+  const base = img ? 1 : 0
+  const [stage, setStage] = useState(base)
+  useEffect(() => {
+    setStage(base)
+    if (!base) return
+    const t1 = setTimeout(() => setStage(2), 2500)
+    const t2 = setTimeout(() => setStage(3), 6000)
+    return () => {
+      clearTimeout(t1)
+      clearTimeout(t2)
+    }
+  }, [base])
+  return (
+    <div className="rcg">
+      <div className={img ? 'rcg-img' : 'rcg-img empty'}>
+        {img ? <img src={img} alt="영수증 미리보기" /> : <Icon name="receipt" />}
+        <div className="rcg-scan" />
+      </div>
+      <p className="rcg-msg">{msg || '영수증을 읽는 중이에요'}</p>
+      <ol className="rcg-steps">
+        {RCG_STEPS.map((label, i) => (
+          <li key={label} className={i < stage ? 'ok' : i === stage ? 'on' : ''}>
+            <span className="dot">{i < stage ? '✓' : ''}</span>
+            {label}
+          </li>
+        ))}
+      </ol>
+      <p className="rcg-tip">손글씨나 구겨진 영수증은 조금 더 걸릴 수 있어요</p>
+    </div>
   )
 }
