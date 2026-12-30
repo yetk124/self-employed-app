@@ -32,3 +32,6 @@ createRoot(document.getElementById('root')!).render(
 )
 
 hideSplash()
+
+// 아이폰 Safari 는 터치 이벤트를 듣고 있어야 누름(:active) 효과가 보인다
+document.addEventListener('touchstart', () => {}, { passive: true })

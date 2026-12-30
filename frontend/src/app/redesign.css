@@ -2912,3 +2912,67 @@ button,
     }
   }
 }
+
+/* 흔들리지 않는 숫자: 모든 자리의 폭을 같게 */
+#root * {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 눌림 느낌: 살짝 작아지고 어두워졌다가 돌아온다 */
+#root button {
+  transition:
+    scale 0.12s ease,
+    filter 0.12s ease,
+    transform 0.12s ease,
+    background-color 0.15s ease;
+}
+#root button:active:not(:disabled) {
+  scale: 0.95;
+  filter: brightness(0.92);
+  transition-duration: 0.04s;
+}
+/* 화면 폭을 채우는 긴 버튼·줄은 조금만 */
+#root :is(.rd-row, .rd-card, .rd-cta, .rd-ban-row button):active:not(:disabled) {
+  scale: 0.98;
+}
+
+/* 영수증 확인: 어느 식자재에 반영할지 */
+.ocr .r1.two {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.rc-match {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 8px 0;
+}
+.rc-match-now {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  color: var(--rd-ink2);
+}
+.rc-match ul {
+  max-height: 200px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rc-match li button {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  padding: 10px 8px;
+  border-radius: 8px;
+  text-align: left;
+}
+.rc-match li button[aria-pressed='true'] {
+  background: var(--rd-coral-w);
+  font-weight: 700;
+}
+.rc-match small {
+  color: var(--rd-mut);
+}
